@@ -10,6 +10,9 @@ CareerPilot starts as a single-user modular monolith. The first milestone provid
 - [x] PostgreSQL persistence using SQLAlchemy 2
 - [x] Candidate profile read/update APIs
 - [x] Resume upload and metadata persistence
+- [x] PDF/DOCX text extraction
+- [x] Baseline skill detection and persisted candidate skills
+- [x] Editable candidate profile and resume-analysis dashboard
 - [x] React + Vite dashboard shell
 - [x] Docker Compose for API, frontend, PostgreSQL, and Redis
 - [x] Backend tests and GitHub Actions CI
