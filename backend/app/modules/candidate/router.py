@@ -1,3 +1,4 @@
+from uuid import UUID
 from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -19,7 +20,7 @@ async def upload_resume(file: UploadFile = File(...), db: Session = Depends(get_
     return await save_resume(db, file)
 
 @router.post("/resume/{resume_id}/analyze", response_model=ResumeAnalysisRead)
-def analyze_uploaded_resume(resume_id: str, db: Session = Depends(get_db)):
+def analyze_uploaded_resume(resume_id: UUID, db: Session = Depends(get_db)):
     return analyze_resume(db, resume_id)
 
 @router.get("/skills", response_model=list[CandidateSkillRead])
