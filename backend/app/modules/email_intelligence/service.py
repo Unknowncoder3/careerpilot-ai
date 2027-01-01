@@ -384,6 +384,37 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
     return {"fetched": len(refs), "new_messages": inserted, "updated_messages": updated, "categories": categories}
 
 
+
+def get_email_content(db: Session, email_id: UUID) -> dict:
+    """Fetch the original content of a stored job-alert email from Gmail on demand."""
+    candidate = _candidate(db)
+    record = db.scalar(
+        select(JobEmail).where(
+            JobEmail.id == email_id,
+            JobEmail.candidate_id == candidate.id,
+        )
+    )
+    if not record:
+        raise HTTPException(status_code=404, detail="Email not found.")
+    if record.category != "job_alert":
+        raise HTTPException(status_code=422, detail="Full content retrieval is currently limited to job-alert emails.")
+    _, service = gmail_service(db)
+    try:
+        message = service.users().messages().get(
+            userId="me", id=record.gmail_message_id, format="full"
+        ).execute()
+        body = _extract_plain_text(message.get("payload", {}))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Could not retrieve the original email from Gmail.") from exc
+    return {
+        "id": record.id,
+        "sender": record.sender,
+        "subject": record.subject,
+        "received_at": record.received_at,
+        "body_text": body[:50000],
+    }
+
+
 def list_emails(db: Session, category: str | None = None, limit: int = 50, offset: int = 0) -> dict:
     candidate = _candidate(db)
     query = select(JobEmail).where(JobEmail.candidate_id == candidate.id)
