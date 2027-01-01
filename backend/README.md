@@ -47,3 +47,15 @@ pytest
 The job module uses a deterministic weighted scoring baseline. Review [Job Intelligence](../docs/job-intelligence.md) for the scoring method and limitations.
 
 The development schema is created automatically at startup. Before production, add versioned Alembic migrations, authentication, per-user data isolation, rate limits, and encrypted secrets.
+
+
+### Gmail Intelligence
+
+- `GET /api/v1/integrations/gmail/status`
+- `GET /api/v1/integrations/gmail/connect`
+- `GET /api/v1/integrations/gmail/callback`
+- `POST /api/v1/integrations/gmail/sync`
+- `GET /api/v1/integrations/gmail/emails`
+- `DELETE /api/v1/integrations/gmail/disconnect`
+
+Configure Google OAuth credentials in the root `.env` file. Follow [Gmail Intelligence setup](../docs/gmail-intelligence.md). The integration uses Gmail read-only scope only. Do not commit OAuth credentials.
