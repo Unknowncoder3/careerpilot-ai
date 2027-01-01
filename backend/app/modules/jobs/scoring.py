@@ -58,11 +58,13 @@ def score_job(candidate, candidate_skills: list[str], job) -> dict:
     else:
         experience_score = 5
 
-    salary_score = 10
-    if candidate.minimum_monthly_salary and job.salary_max:
+    salary_score = 5  # Neutral when salary is undisclosed; do not assume it meets the preference.
+    if candidate.minimum_monthly_salary and job.salary_max is not None:
         requested = candidate.minimum_monthly_salary
         offered_monthly = job.salary_max if job.salary_period == "monthly" else job.salary_max // 12
         salary_score = 10 if offered_monthly >= requested else 0
+    elif not candidate.minimum_monthly_salary:
+        salary_score = 10
 
     total = min(100, skills_score + role_score + location_score + experience_score + salary_score)
     recommendation = "apply" if total >= 75 else "review" if total >= 50 else "low_match"
@@ -71,7 +73,7 @@ def score_job(candidate, candidate_skills: list[str], job) -> dict:
         "Role title aligns with your target roles." if role_score >= 20 else "Role-title alignment is limited.",
         "Location matches your preferences." if location_score else "Location does not clearly match your preferences.",
         "Experience requirement appears compatible." if experience_score >= 10 else "Check the experience requirement carefully.",
-        "Listed salary meets your minimum." if salary_score >= 10 else "Listed salary is below your minimum or not provided.",
+        "Salary is not disclosed, so your salary preference cannot be verified." if job.salary_max is None and candidate.minimum_monthly_salary else ("Listed salary meets your minimum." if salary_score >= 10 else "Listed salary is below your minimum."),
     ]
     return {
         "score": total, "skills_score": skills_score, "role_score": role_score,
