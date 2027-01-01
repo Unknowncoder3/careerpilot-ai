@@ -5,10 +5,10 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.modules.email_intelligence.schemas import EmailListRead, GmailStatus, GmailSyncRead
+from app.modules.email_intelligence.schemas import EmailListRead, EmailOpportunityRead, EmailListRead, GmailStatus, GmailSyncRead, OpportunityListRead, OpportunityReview
 from app.modules.email_intelligence.service import (
     authorization_url, complete_authorization, connection_status,
-    disconnect_gmail, list_emails, sync_messages,
+    disconnect_gmail, list_emails, list_opportunities, review_opportunity, convert_opportunity_to_job, sync_messages,
 )
 
 logger = logging.getLogger(__name__)
@@ -59,3 +59,42 @@ def emails(
 def disconnect(db: Session = Depends(get_db)):
     disconnect_gmail(db)
     return None
+
+
+@router.get("/opportunities", response_model=OpportunityListRead)
+def opportunities(
+    review_status: str | None = Query(default=None, pattern="^(pending|approved|dismissed)$"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    return list_opportunities(db, review_status, limit, offset)
+
+
+@router.patch("/opportunities/{opportunity_id}/review")
+def update_opportunity_review(
+    opportunity_id: str,
+    payload: OpportunityReview,
+    db: Session = Depends(get_db),
+):
+    from uuid import UUID
+    try:
+        parsed_id = UUID(opportunity_id)
+    except ValueError:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail="Invalid opportunity ID.")
+    return review_opportunity(db, parsed_id, payload.status)
+
+
+@router.post("/opportunities/{opportunity_id}/convert")
+def convert_opportunity(
+    opportunity_id: str,
+    db: Session = Depends(get_db),
+):
+    from uuid import UUID
+    try:
+        parsed_id = UUID(opportunity_id)
+    except ValueError:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail="Invalid opportunity ID.")
+    return convert_opportunity_to_job(db, parsed_id)
