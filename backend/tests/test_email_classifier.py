@@ -65,3 +65,20 @@ def test_job_hints_are_backward_compatible():
     result = extract_job_hints("Hiring update", "Role: Junior Data Analyst. Company: Example Analytics.")
     assert result["job_title_hint"] == "Junior Data Analyst"
     assert result["company_hint"] == "Example Analytics"
+
+
+def test_interview_priority_beats_generic_application_update_terms():
+    result = classify_email(
+        "Your application has been shortlisted",
+        "recruiter@example.com",
+        "Interview scheduled for Tuesday. Your application is under review.",
+    )
+    assert result["category"] == "interview"
+
+
+def test_job_title_can_be_extracted_from_job_alert_subject():
+    result = extract_job_details(
+        "New job alert: Junior Data Analyst",
+        "Company: Example Analytics. Location: Kolkata.",
+    )
+    assert result["job_title_hint"] == "Junior Data Analyst"
