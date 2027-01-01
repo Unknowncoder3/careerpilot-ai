@@ -6,7 +6,8 @@ import {
 } from "lucide-react";
 import {
   analyzeResume, fetchCandidateProfile, fetchCandidateSkills, fetchHealth,
-  updateCandidateProfile, uploadResume, fetchJobs, createJob
+  updateCandidateProfile, uploadResume, fetchJobs, createJob,
+  fetchGmailStatus, fetchGmailEmails, syncGmail, disconnectGmail, gmailConnectUrl
 } from "./api";
 
 const navigation = [
@@ -39,7 +40,20 @@ function App() {
     }
   }
 
-  useEffect(() => { loadDashboard(); }, []);
+  useEffect(() => {
+    loadDashboard();
+    const params = new URLSearchParams(window.location.search);
+    const gmailResult = params.get("gmail");
+    if (gmailResult === "connected") {
+      setActive("Email Intelligence");
+      setNotice("Gmail connected successfully. You can now sync recent job-related emails.");
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (gmailResult) {
+      setActive("Email Intelligence");
+      setError("Gmail connection was not completed. Check OAuth settings and try again.");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
 
   return (
     <div className="app-shell">
@@ -94,8 +108,8 @@ function App() {
 
         {active === "My Profile" && candidate && <ProfileEditor candidate={candidate} skills={skills} onSaved={async (message) => { setNotice(message); await loadDashboard(); }} />}
 
-        {active === "Job Discovery" && <JobDiscovery />}
-        {active !== "Overview" && active !== "My Profile" && active !== "Job Discovery" && <div className="panel placeholder-panel"><div className="placeholder-icon"><Settings size={28} /></div><h3>{active} is coming in a later milestone</h3><p>This section will be connected as its integration and data model are implemented.</p><button className="btn btn-outline-primary" onClick={() => setActive("Overview")}>Back to overview</button></div>}
+        {active === "Job Discovery" && <JobDiscovery />}\n        {active === "Email Intelligence" && <EmailIntelligence />}
+        {active !== "Overview" && active !== "My Profile" && active !== "Job Discovery" && active !== "Email Intelligence" && <div className="panel placeholder-panel"><div className="placeholder-icon"><Settings size={28} /></div><h3>{active} is coming in a later milestone</h3><p>This section will be connected as its integration and data model are implemented.</p><button className="btn btn-outline-primary" onClick={() => setActive("Overview")}>Back to overview</button></div>}
         <div className="footer-note">CareerPilot AI is in early development. External messages and job applications always require your approval.</div>
       </main>
     </div>
@@ -171,6 +185,82 @@ function ProfileEditor({ candidate, skills, onSaved }) {
 }
 
 
+
+
+
+function EmailIntelligence() {
+  const [status, setStatus] = useState(null);
+  const [emails, setEmails] = useState([]);
+  const [category, setCategory] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const current = await fetchGmailStatus();
+      setStatus(current);
+      if (current.connected) {
+        const result = await fetchGmailEmails({ category: category || undefined, limit: 100 });
+        setEmails(result.items || []);
+      } else {
+        setEmails([]);
+      }
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not load Gmail integration status.");
+    } finally { setLoading(false); }
+  }
+  useEffect(() => { load(); }, [category]);
+
+  async function sync() {
+    setSyncing(true); setError(""); setNotice("");
+    try {
+      const result = await syncGmail();
+      setNotice(`Sync complete: ${result.new_messages} new emails analysed from ${result.fetched} recent messages.`);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.detail || "Gmail sync failed. Reconnect Gmail and try again.");
+    } finally { setSyncing(false); }
+  }
+  async function disconnect() {
+    if (!window.confirm("Disconnect Gmail from CareerPilot? Stored email summaries will remain in your local database.")) return;
+    try {
+      await disconnectGmail();
+      setStatus({ connected: false });
+      setEmails([]);
+      setNotice("Gmail disconnected. Previously imported email summaries were retained.");
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not disconnect Gmail.");
+    }
+  }
+
+  const categoryLabel = {
+    job_alert: "Job alert", application_update: "Application update",
+    recruiter_message: "Recruiter message", promotion: "Promotion", other: "Other"
+  };
+  return <div className="email-workspace">
+    <section className="job-intro"><div><span className="eyebrow light">INBOX INTELLIGENCE</span><h2>Turn job emails into clear next steps.</h2><p>Connect Gmail in read-only mode. CareerPilot will classify recent job alerts, recruiter messages and application updates.</p></div>
+      {status?.connected ? <button className="btn btn-light" disabled={syncing} onClick={sync}><RefreshCw size={16} className="me-2"/>{syncing ? "Syncing…" : "Sync Gmail"}</button> : <a className="btn btn-light" href={gmailConnectUrl}> <Mail size={16} className="me-2"/>Connect Gmail</a>}
+    </section>
+    {notice && <div className="alert alert-success mt-3">{notice}</div>}
+    {error && <div className="alert alert-warning mt-3">{error}</div>}
+    <section className="panel gmail-connection mt-3">
+      <div className="panel-heading"><div><span className="eyebrow">ACCOUNT CONNECTION</span><h3>Gmail status</h3></div><Mail size={21}/></div>
+      {loading ? <p className="muted">Checking connection…</p> : status?.connected ?
+        <div className="gmail-connected"><span className="gmail-dot"/><div><strong>{status.email_address}</strong><span>Connected · Read-only access</span><small>{status.last_synced_at ? `Last synced: ${new Date(status.last_synced_at).toLocaleString()}` : "Not synced yet"}</small></div><button className="btn btn-sm btn-outline-secondary ms-auto" onClick={disconnect}>Disconnect</button></div> :
+        <div className="gmail-not-connected"><div className="gmail-icon"><Mail size={23}/></div><div><strong>Gmail is not connected</strong><p>Connect your account to import the last 30 days of messages. CareerPilot requests Gmail read-only permission and never sends or deletes email.</p><a href={gmailConnectUrl}>Connect your Gmail account ↗</a></div></div>}
+    </section>
+    <section className="panel email-list-panel mt-3">
+      <div className="email-list-header"><div><span className="eyebrow">INBOX ANALYSIS</span><h3>Detected career emails</h3></div><select className="form-select email-category-select" value={category} onChange={e => setCategory(e.target.value)}><option value="">All categories</option><option value="job_alert">Job alerts</option><option value="recruiter_message">Recruiter messages</option><option value="application_update">Application updates</option><option value="promotion">Promotions</option><option value="other">Other</option></select></div>
+      {!status?.connected ? <div className="empty-jobs"><Mail size={30}/><strong>Connect Gmail to begin</strong><span>Your imported messages will appear here after the first sync.</span></div> :
+        loading ? <p className="muted">Loading emails…</p> : emails.length === 0 ? <div className="empty-jobs"><Mail size={30}/><strong>No matching emails found</strong><span>Run Sync Gmail or change the category filter.</span></div> :
+        <div className="email-list">{emails.map(email => <article className="email-card" key={email.id}><div className="email-card-top"><div><h4>{email.subject || "(No subject)"}</h4><span>{email.sender}</span></div><span className={`email-category email-${email.category}`}>{categoryLabel[email.category] || "Other"}</span></div><p>{email.snippet}</p><div className="email-card-bottom"><span>{email.received_at ? new Date(email.received_at).toLocaleString() : "Date unavailable"}</span><span>Classification confidence: {email.confidence}%</span><strong>{email.suggested_action.replaceAll("_"," ")}</strong></div>{(email.job_title_hint || email.company_hint) && <div className="email-hints">{email.job_title_hint && <span>Role hint: {email.job_title_hint}</span>}{email.company_hint && <span>Company hint: {email.company_hint}</span>}</div>}</article>)}</div>}
+    </section>
+    <p className="email-privacy-note">Privacy: only message metadata, snippets and classification results are stored. Full email bodies are processed in memory and not saved. CareerPilot does not send, archive or delete messages.</p>
+  </div>;
+}
 
 function JobDiscovery() {
   const [jobs, setJobs] = useState([]);
