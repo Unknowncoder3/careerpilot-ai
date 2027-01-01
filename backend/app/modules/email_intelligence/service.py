@@ -1,6 +1,7 @@
 import base64
 import json
 from datetime import datetime, timezone
+import hashlib
 from uuid import UUID
 from email.header import decode_header, make_header
 from html import unescape
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.modules.candidate.models import CandidateProfile
-from app.modules.email_intelligence.classifier import classify_email, extract_job_details, extract_job_hints, parse_received_date
+from app.modules.email_intelligence.classifier import classify_email, extract_job_details, extract_job_hints, extract_job_opportunities, parse_received_date
 from app.modules.email_intelligence.models import EmailOpportunity, GmailConnection, JobEmail
 from app.modules.jobs.service import create_job
 from app.modules.applications.service import prepare_application
@@ -240,6 +241,49 @@ def _extract_plain_text(payload: dict) -> str:
     return "\\n".join(chunk for chunk in chunks if chunk)
 
 
+
+def _upsert_email_opportunities(db: Session, candidate_id, email: JobEmail, subject: str, body: str) -> None:
+    """Idempotently store one opportunity per distinct job URL in an email."""
+    details_list = extract_job_opportunities(subject, body)
+    existing = list(db.scalars(
+        select(EmailOpportunity).where(EmailOpportunity.job_email_id == email.id)
+    ))
+    reusable = next((
+        item for item in existing
+        if item.review_status == "pending" and not item.created_job_id
+        and item.source_key.startswith("legacy:")
+    ), None)
+    for index, details in enumerate(details_list):
+        identity = details.get("apply_url_hint") or (
+            (details.get("job_title_hint") or "") + "|" +
+            (details.get("company_hint") or "")
+        )
+        if not identity.strip("|"):
+            continue
+        source_key = hashlib.sha256(identity.lower().encode("utf-8")).hexdigest()
+        opportunity = next((item for item in existing if item.source_key == source_key), None)
+        if opportunity is None and reusable is not None:
+            opportunity = reusable
+            reusable = None
+            opportunity.source_key = source_key
+        if opportunity is None:
+            opportunity = EmailOpportunity(
+                candidate_id=candidate_id,
+                job_email_id=email.id,
+                source_key=source_key,
+            )
+            db.add(opportunity)
+            existing.append(opportunity)
+        if opportunity.review_status == "pending" and not opportunity.created_job_id:
+            opportunity.job_title = details["job_title_hint"]
+            opportunity.company = details["company_hint"]
+            opportunity.location = details["location_hint"]
+            opportunity.salary_hint = details["salary_hint"]
+            opportunity.deadline_hint = details["deadline_hint"]
+            opportunity.apply_url = details["apply_url_hint"]
+            opportunity.skills = "|".join(details["skills_hint"])
+
+
 def sync_messages(db: Session, max_results: int = 50) -> dict:
     connection, service = gmail_service(db)
     candidate = _candidate(db)
@@ -293,18 +337,7 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
         db.flush()
 
         if classification["category"] == "job_alert":
-            opportunity = db.scalar(select(EmailOpportunity).where(EmailOpportunity.job_email_id == record.id))
-            if not opportunity:
-                opportunity = EmailOpportunity(candidate_id=candidate.id, job_email_id=record.id)
-                db.add(opportunity)
-            if opportunity.review_status == "pending" and not opportunity.created_job_id:
-                opportunity.job_title = details["job_title_hint"]
-                opportunity.company = details["company_hint"]
-                opportunity.location = details["location_hint"]
-                opportunity.salary_hint = details["salary_hint"]
-                opportunity.deadline_hint = details["deadline_hint"]
-                opportunity.apply_url = details["apply_url_hint"]
-                opportunity.skills = "|".join(details["skills_hint"])
+            _upsert_email_opportunities(db, candidate.id, record, subject, body or snippet)
         categories[record.category] = categories.get(record.category, 0) + 1
 
     # Backfill opportunity rows for previously synced job-alert emails.
@@ -317,13 +350,8 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
         )
     )
     for stored_email in stored_job_alerts:
-        opportunity = db.scalar(
-            select(EmailOpportunity).where(
-                EmailOpportunity.job_email_id == stored_email.id
-            )
-        )
-        # Re-fetch older stored alerts that were outside the newest Gmail
-        # batch so their complete MIME payload can be analysed as well.
+        # Re-fetch full MIME content so each individual job link in a digest
+        # can become its own opportunity. Existing reviewed rows are preserved.
         try:
             full_message = service.users().messages().get(
                 userId="me", id=stored_email.gmail_message_id, format="full"
@@ -331,29 +359,10 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
             full_body = _extract_plain_text(full_message.get("payload", {}))
         except Exception:
             full_body = ""
-        details = extract_job_details(
-            stored_email.subject,
+        _upsert_email_opportunities(
+            db, candidate.id, stored_email, stored_email.subject,
             full_body or stored_email.snippet,
         )
-        if not opportunity:
-            opportunity = EmailOpportunity(
-                candidate_id=candidate.id,
-                job_email_id=stored_email.id,
-            )
-            db.add(opportunity)
-        # Refresh machine-extracted values while an opportunity is still
-        # pending. Once a user edits/reviews it or it becomes a job, preserve it.
-        if opportunity.review_status == "pending" and not opportunity.created_job_id:
-            # Replace stale machine guesses, including clearing fields that the
-            # improved extractor can no longer verify. User-edited records are
-            # moved to "reviewed" and are therefore left untouched.
-            opportunity.job_title = details["job_title_hint"]
-            opportunity.company = details["company_hint"]
-            opportunity.location = details["location_hint"]
-            opportunity.salary_hint = details["salary_hint"]
-            opportunity.deadline_hint = details["deadline_hint"]
-            opportunity.apply_url = details["apply_url_hint"]
-            opportunity.skills = "|".join(details["skills_hint"])
 
     connection.last_synced_at = datetime.now(timezone.utc)
     db.commit()
