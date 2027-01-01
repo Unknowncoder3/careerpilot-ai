@@ -321,25 +321,38 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
                 EmailOpportunity.job_email_id == stored_email.id
             )
         )
-        if opportunity:
-            continue
+        # Re-fetch older stored alerts that were outside the newest Gmail
+        # batch so their complete MIME payload can be analysed as well.
+        try:
+            full_message = service.users().messages().get(
+                userId="me", id=stored_email.gmail_message_id, format="full"
+            ).execute()
+            full_body = _extract_plain_text(full_message.get("payload", {}))
+        except Exception:
+            full_body = ""
         details = extract_job_details(
             stored_email.subject,
-            stored_email.body_text or stored_email.snippet,
+            full_body or stored_email.snippet,
         )
-        db.add(
-            EmailOpportunity(
+        if not opportunity:
+            opportunity = EmailOpportunity(
                 candidate_id=candidate.id,
                 job_email_id=stored_email.id,
-                job_title=details["job_title_hint"],
-                company=details["company_hint"],
-                location=details["location_hint"],
-                salary_hint=details["salary_hint"],
-                deadline_hint=details["deadline_hint"],
-                apply_url=details["apply_url_hint"],
-                skills="|".join(details["skills_hint"]),
             )
-        )
+            db.add(opportunity)
+        # Never overwrite details that a user has already reviewed or edited.
+        for field, value in (
+            ("job_title", details["job_title_hint"]),
+            ("company", details["company_hint"]),
+            ("location", details["location_hint"]),
+            ("salary_hint", details["salary_hint"]),
+            ("deadline_hint", details["deadline_hint"]),
+            ("apply_url", details["apply_url_hint"]),
+        ):
+            if not getattr(opportunity, field) and value:
+                setattr(opportunity, field, value)
+        if not opportunity.skills and details["skills_hint"]:
+            opportunity.skills = "|".join(details["skills_hint"])
 
     connection.last_synced_at = datetime.now(timezone.utc)
     db.commit()
