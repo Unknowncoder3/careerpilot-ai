@@ -60,19 +60,23 @@ def _first_match(text: str, patterns: tuple[str, ...]) -> str | None:
 
 def _unwrap_tracking_url(raw_url: str) -> str:
     url = raw_url.rstrip(".,);")
-    # Internshala wraps destination URLs in paths such as /CL0/https:%2F%2F...
     decoded = unquote(url)
-    match = re.search(r"https?://[^/]+/CL0/(https?://[^/]+)", decoded, re.I)
-    if match:
-        return match.group(1)
-    parsed = urlparse(url)
+    # Extract the destination from common email tracking redirects.
+    internshala = re.search(
+        r"https?://(?:www\.)?internshala\.com/job/detail/[^\s<>\"']+",
+        decoded,
+        re.I,
+    )
+    if internshala:
+        destination = internshala.group(0)
+        # Tracking systems append /<click-number>/<token> after the destination.
+        destination = re.sub(r"/\d+/[A-Za-z0-9_-]{12,}.*$", "", destination)
+        return destination.rstrip(".,);")
+    parsed = urlparse(decoded)
     for key in ("url", "u", "redirect", "target", "dest"):
         value = parse_qs(parsed.query).get(key, [])
         if value and value[0].startswith(("http://", "https://")):
             return unquote(value[0])
-    embedded = re.search(r"(https?://[^\s&]+)", decoded)
-    if embedded and parsed.hostname and any(host in parsed.hostname.lower() for host in ("internshala.com", "em.jobaaj.com")):
-        return embedded.group(1).rstrip(".,);")
     return url
 
 
