@@ -297,13 +297,14 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
             if not opportunity:
                 opportunity = EmailOpportunity(candidate_id=candidate.id, job_email_id=record.id)
                 db.add(opportunity)
-            opportunity.job_title = details["job_title_hint"]
-            opportunity.company = details["company_hint"]
-            opportunity.location = details["location_hint"]
-            opportunity.salary_hint = details["salary_hint"]
-            opportunity.deadline_hint = details["deadline_hint"]
-            opportunity.apply_url = details["apply_url_hint"]
-            opportunity.skills = "|".join(details["skills_hint"])
+            if opportunity.review_status == "pending" and not opportunity.created_job_id:
+                opportunity.job_title = details["job_title_hint"]
+                opportunity.company = details["company_hint"]
+                opportunity.location = details["location_hint"]
+                opportunity.salary_hint = details["salary_hint"]
+                opportunity.deadline_hint = details["deadline_hint"]
+                opportunity.apply_url = details["apply_url_hint"]
+                opportunity.skills = "|".join(details["skills_hint"])
         categories[record.category] = categories.get(record.category, 0) + 1
 
     # Backfill opportunity rows for previously synced job-alert emails.
@@ -343,18 +344,16 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
         # Refresh machine-extracted values while an opportunity is still
         # pending. Once a user edits/reviews it or it becomes a job, preserve it.
         if opportunity.review_status == "pending" and not opportunity.created_job_id:
-            for field, value in (
-                ("job_title", details["job_title_hint"]),
-                ("company", details["company_hint"]),
-                ("location", details["location_hint"]),
-                ("salary_hint", details["salary_hint"]),
-                ("deadline_hint", details["deadline_hint"]),
-                ("apply_url", details["apply_url_hint"]),
-            ):
-                if value:
-                    setattr(opportunity, field, value)
-            if details["skills_hint"]:
-                opportunity.skills = "|".join(details["skills_hint"])
+            # Replace stale machine guesses, including clearing fields that the
+            # improved extractor can no longer verify. User-edited records are
+            # moved to "reviewed" and are therefore left untouched.
+            opportunity.job_title = details["job_title_hint"]
+            opportunity.company = details["company_hint"]
+            opportunity.location = details["location_hint"]
+            opportunity.salary_hint = details["salary_hint"]
+            opportunity.deadline_hint = details["deadline_hint"]
+            opportunity.apply_url = details["apply_url_hint"]
+            opportunity.skills = "|".join(details["skills_hint"])
 
     connection.last_synced_at = datetime.now(timezone.utc)
     db.commit()
@@ -492,5 +491,6 @@ def update_opportunity_details(db: Session, opportunity_id: UUID, payload: dict)
     opportunity.deadline_hint = (payload.get("deadline_hint") or "").strip() or None
     opportunity.apply_url = (payload.get("apply_url") or "").strip() or None
     opportunity.skills = "|".join(dict.fromkeys(skill.strip() for skill in payload.get("skills", []) if skill.strip()))
+    opportunity.review_status = "reviewed"
     db.commit()
     return {"id": opportunity.id, "message": "Opportunity details saved."}
