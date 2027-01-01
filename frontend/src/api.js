@@ -2,15 +2,32 @@ import axios from "axios";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1",
-  timeout: 15000,
+  timeout: 30000,
 });
 
 export async function fetchHealth() {
   const { data } = await api.get("/health");
   return data;
 }
-
 export async function fetchCandidateProfile() {
   const { data } = await api.get("/candidate/profile");
+  return data;
+}
+export async function updateCandidateProfile(payload) {
+  const { data } = await api.put("/candidate/profile", payload);
+  return data;
+}
+export async function fetchCandidateSkills() {
+  const { data } = await api.get("/candidate/skills");
+  return data;
+}
+export async function uploadResume(file) {
+  const body = new FormData();
+  body.append("file", file);
+  const { data } = await api.post("/candidate/resume", body);
+  return data;
+}
+export async function analyzeResume(resumeId) {
+  const { data } = await api.post(`/candidate/resume/${resumeId}/analyze`);
   return data;
 }
