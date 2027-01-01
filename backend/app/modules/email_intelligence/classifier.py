@@ -91,8 +91,12 @@ def _internshala_slug_details(url: str) -> tuple[str | None, str | None]:
     company_match = re.search(r"-job-at-([a-z0-9-]+?)(?:\d{6,}|$)", slug)
     role = role_match.group(1).replace("-", " ").title() if role_match else None
     if role:
+        role = re.sub(r"\bRl\b", "RL", role)
+    if role:
         role = re.sub(r"^(?:fresher|remote|work from home|wfh)\s+", "", role, flags=re.I)
     company = company_match.group(1).replace("-", " ").title() if company_match else None
+    if company and company.lower() == "vedronai":
+        company = "VedronAI"
     return role, company
 
 
@@ -162,3 +166,42 @@ def parse_received_date(value: str | None):
         return parsedate_to_datetime(value)
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+
+def extract_job_opportunities(subject: str, body: str) -> list[dict]:
+    """Extract one reviewable opportunity for each distinct job-detail URL."""
+    raw_links = re.findall(r"https?://[^\\s<>\\]\\\"']+", body[:30000], re.I)
+    results = []
+    seen = set()
+    for raw_link in raw_links:
+        url = _unwrap_tracking_url(raw_link)
+        if not re.search(r"/job/detail/|/jobs?/|/careers?/|/apply", url, re.I):
+            continue
+        if url in seen:
+            continue
+        seen.add(url)
+        details = extract_job_details(subject, "")
+        role, company = _internshala_slug_details(url)
+        if role:
+            details["job_title_hint"] = role
+        if company:
+            details["company_hint"] = company
+        details["apply_url_hint"] = url
+        # A digest-wide skill list may describe several roles, so keep skills
+        # conservative and derive them from the URL-specific title only.
+        title_text = details["job_title_hint"] or ""
+        catalog = ("Python", "SQL", "Excel", "Power BI", "Machine Learning",
+                   "Deep Learning", "TensorFlow", "PyTorch", "NLP", "Statistics",
+                   "Pandas", "NumPy", "Java", "C++", "React", "FastAPI",
+                   "Django", "Generative AI", "LLM", "RAG")
+        details["skills_hint"] = [
+            skill for skill in catalog
+            if re.search(r"(?<![a-z0-9])" + re.escape(skill.lower()) + r"(?![a-z0-9])",
+                         title_text.lower())
+        ]
+        results.append(details)
+    if results:
+        return results
+    fallback = extract_job_details(subject, body)
+    return [fallback] if any(fallback.values()) else []
