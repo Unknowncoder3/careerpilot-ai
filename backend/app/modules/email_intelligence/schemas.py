@@ -56,7 +56,7 @@ class EmailOpportunityRead(BaseModel):
 
 
 class OpportunityReview(BaseModel):
-    status: str = Field(pattern="^(pending|approved|dismissed)$")
+    status: str = Field(pattern="^(pending|reviewed|approved|dismissed)$")
 
 
 class OpportunityUpdate(BaseModel):
