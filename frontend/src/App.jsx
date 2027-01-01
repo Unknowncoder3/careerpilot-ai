@@ -101,7 +101,7 @@ function App() {
               </> : <p className="muted">Loading candidate profile…</p>}
             </div>
             <div className="panel roadmap-panel"><div className="panel-heading"><div><span className="eyebrow">UP NEXT</span><h3>Build progress</h3></div><ArrowUpRight size={20} /></div>
-              <RoadmapItem done label="Project foundation and API" /><RoadmapItem done label="Candidate profile data model" /><RoadmapItem done label="Resume text extraction and skills" /><RoadmapItem label="Gmail job-email intelligence" /><RoadmapItem label="Job matching engine" /><RoadmapItem label="Recruiter intelligence" />
+              <RoadmapItem done label="Project foundation and API" /><RoadmapItem done label="Candidate profile data model" /><RoadmapItem done label="Resume text extraction and skills" /><RoadmapItem done label="Gmail read-only email intelligence" /><RoadmapItem done label="Explainable job matching engine" /><RoadmapItem label="Recruiter intelligence" />
             </div>
           </section>
         </>}
