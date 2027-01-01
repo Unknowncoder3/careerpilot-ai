@@ -1,6 +1,7 @@
 import base64
 import json
 from datetime import datetime, timezone
+from uuid import UUID
 from email.header import decode_header, make_header
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
