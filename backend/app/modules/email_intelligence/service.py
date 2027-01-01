@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.modules.candidate.models import CandidateProfile
-from app.modules.email_intelligence.classifier import classify_email, extract_job_hints, parse_received_date
-from app.modules.email_intelligence.models import GmailConnection, JobEmail
+from app.modules.email_intelligence.classifier import classify_email, extract_job_details, extract_job_hints, parse_received_date
+from app.modules.email_intelligence.models import EmailOpportunity, GmailConnection, JobEmail
+from app.modules.jobs.service import create_job
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 FRONTEND_URL = "http://localhost:5173"
@@ -211,7 +212,7 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
         body = _extract_plain_text(message.get("payload", {}))
         snippet = message.get("snippet", "")[:1500]
         classification = classify_email(subject, sender, body or snippet)
-        hints = extract_job_hints(subject, body or snippet)
+        details = extract_job_details(subject, body or snippet)
         received_at = None
         internal_date = message.get("internalDate")
         if internal_date:
@@ -243,6 +244,20 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
         record.category = classification["category"]
         record.confidence = classification["confidence"]
         record.suggested_action = classification["suggested_action"]
+        db.flush()
+
+        if classification["category"] == "job_alert":
+            opportunity = db.scalar(select(EmailOpportunity).where(EmailOpportunity.job_email_id == record.id))
+            if not opportunity:
+                opportunity = EmailOpportunity(candidate_id=candidate.id, job_email_id=record.id)
+                db.add(opportunity)
+            opportunity.job_title = details["job_title_hint"]
+            opportunity.company = details["company_hint"]
+            opportunity.location = details["location_hint"]
+            opportunity.salary_hint = details["salary_hint"]
+            opportunity.deadline_hint = details["deadline_hint"]
+            opportunity.apply_url = details["apply_url_hint"]
+            opportunity.skills = "|".join(details["skills_hint"])
         categories[record.category] = categories.get(record.category, 0) + 1
 
     connection.last_synced_at = datetime.now(timezone.utc)
@@ -267,3 +282,95 @@ def list_emails(db: Session, category: str | None = None, limit: int = 50, offse
             **extract_job_hints(row.subject, row.snippet),
         } for row in rows
     ]}
+
+
+
+def list_opportunities(db: Session, review_status: str | None = None, limit: int = 50, offset: int = 0) -> dict:
+    candidate = _candidate(db)
+    query = (
+        select(EmailOpportunity, JobEmail)
+        .join(JobEmail, JobEmail.id == EmailOpportunity.job_email_id)
+        .where(EmailOpportunity.candidate_id == candidate.id)
+    )
+    if review_status:
+        query = query.where(EmailOpportunity.review_status == review_status)
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = db.execute(query.order_by(JobEmail.received_at.desc().nullslast()).offset(offset).limit(limit)).all()
+    return {
+        "total": total,
+        "items": [
+            {
+                "id": opportunity.id,
+                "job_email_id": email.id,
+                "job_title": opportunity.job_title,
+                "company": opportunity.company,
+                "location": opportunity.location,
+                "salary_hint": opportunity.salary_hint,
+                "deadline_hint": opportunity.deadline_hint,
+                "apply_url": opportunity.apply_url,
+                "skills": [item for item in opportunity.skills.split("|") if item],
+                "review_status": opportunity.review_status,
+                "created_job_id": opportunity.created_job_id,
+                "email_subject": email.subject,
+                "email_sender": email.sender,
+                "received_at": email.received_at,
+            }
+            for opportunity, email in rows
+        ],
+    }
+
+
+def review_opportunity(db: Session, opportunity_id: UUID, status: str) -> dict:
+    candidate = _candidate(db)
+    opportunity = db.scalar(
+        select(EmailOpportunity).where(
+            EmailOpportunity.id == opportunity_id,
+            EmailOpportunity.candidate_id == candidate.id,
+        )
+    )
+    if not opportunity:
+        raise HTTPException(status_code=404, detail="Email opportunity not found.")
+    opportunity.review_status = status
+    db.commit()
+    return {"id": opportunity.id, "review_status": opportunity.review_status}
+
+
+def convert_opportunity_to_job(db: Session, opportunity_id: UUID) -> dict:
+    candidate = _candidate(db)
+    opportunity = db.scalar(
+        select(EmailOpportunity).where(
+            EmailOpportunity.id == opportunity_id,
+            EmailOpportunity.candidate_id == candidate.id,
+        )
+    )
+    if not opportunity:
+        raise HTTPException(status_code=404, detail="Email opportunity not found.")
+    if opportunity.created_job_id:
+        return {"created": False, "job_id": opportunity.created_job_id, "message": "This opportunity has already been added to Job Discovery."}
+    if not opportunity.job_title or not opportunity.company:
+        raise HTTPException(
+            status_code=422,
+            detail="CareerPilot could not confidently extract both job title and company. Review the original email and add the opportunity manually in Job Discovery.",
+        )
+    email = db.get(JobEmail, opportunity.job_email_id)
+    payload = {
+        "title": opportunity.job_title,
+        "company": opportunity.company,
+        "location": opportunity.location or "Not specified",
+        "description": email.snippet if email else "",
+        "required_skills": [item for item in opportunity.skills.split("|") if item],
+        "employment_type": None,
+        "experience_level": None,
+        "salary_min": None,
+        "salary_max": None,
+        "salary_period": "yearly",
+        "currency": "INR",
+        "source": "Gmail",
+        "source_url": opportunity.apply_url,
+        "posted_at": email.received_at if email else None,
+    }
+    job, created = create_job(db, payload)
+    opportunity.created_job_id = job.id
+    opportunity.review_status = "approved"
+    db.commit()
+    return {"created": created, "job_id": job.id, "message": "Opportunity added to Job Discovery."}
