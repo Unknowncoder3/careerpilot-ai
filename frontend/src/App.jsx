@@ -8,7 +8,7 @@ import {
   analyzeResume, fetchCandidateProfile, fetchCandidateSkills, fetchHealth,
   updateCandidateProfile, uploadResume, fetchJobs, createJob,
   fetchGmailStatus, fetchGmailEmails, syncGmail, disconnectGmail, gmailConnectUrl,
-  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity
+  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity, updateEmailOpportunity
 } from "./api";
 
 const navigation = [
@@ -200,6 +200,26 @@ function EmailIntelligence() {
   const [opportunityBusy, setOpportunityBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editingOpportunity, setEditingOpportunity] = useState("");
+  const [opportunityDraft, setOpportunityDraft] = useState({ job_title: "", company: "", location: "", salary_hint: "", deadline_hint: "", apply_url: "", skills: "" });
+
+  function startEditing(item) {
+    setEditingOpportunity(item.id);
+    setOpportunityDraft({ job_title: item.job_title || "", company: item.company || "", location: item.location || "", salary_hint: item.salary_hint || "", deadline_hint: item.deadline_hint || "", apply_url: item.apply_url || "", skills: (item.skills || []).join(", ") });
+    setError(""); setNotice("");
+  }
+
+  async function saveOpportunityDetails(id) {
+    setOpportunityBusy(id); setError(""); setNotice("");
+    try {
+      await updateEmailOpportunity(id, { ...opportunityDraft, skills: opportunityDraft.skills.split(",").map(value => value.trim()).filter(Boolean) });
+      setEditingOpportunity("");
+      setNotice("Opportunity details saved. You can now add it to Job Discovery.");
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not save opportunity details.");
+    } finally { setOpportunityBusy(""); }
+  }
 
   async function load() {
     setLoading(true); setError("");
@@ -304,8 +324,21 @@ function EmailIntelligence() {
         <div className="email-opportunity-list">{opportunities.map(item => <article className="email-opportunity-card" key={item.id}>
           <div className="email-opportunity-header"><div><h4>{item.job_title || "Job title not confidently detected"}</h4><strong>{item.company || "Company not confidently detected"}</strong><span>{item.email_subject}</span></div><span className={"opportunity-status status-" + item.review_status}>{item.review_status}</span></div>
           <div className="opportunity-facts">{item.location && <span><b>Location</b>{item.location}</span>}{item.salary_hint && <span><b>Salary</b>{item.salary_hint}</span>}{item.deadline_hint && <span><b>Deadline</b>{item.deadline_hint}</span>}{item.skills?.length > 0 && <span><b>Skills</b>{item.skills.join(", ")}</span>}</div>
+          {editingOpportunity === item.id && <div className="opportunity-edit-form">
+            <div className="form-grid">
+              <label>Job title<input className="form-control" value={opportunityDraft.job_title} onChange={e => setOpportunityDraft({ ...opportunityDraft, job_title: e.target.value })} placeholder="e.g. Data Analyst" /></label>
+              <label>Company<input className="form-control" value={opportunityDraft.company} onChange={e => setOpportunityDraft({ ...opportunityDraft, company: e.target.value })} placeholder="Company name" /></label>
+              <label>Location<input className="form-control" value={opportunityDraft.location} onChange={e => setOpportunityDraft({ ...opportunityDraft, location: e.target.value })} placeholder="e.g. Kolkata / Remote" /></label>
+              <label>Salary<input className="form-control" value={opportunityDraft.salary_hint} onChange={e => setOpportunityDraft({ ...opportunityDraft, salary_hint: e.target.value })} placeholder="Optional" /></label>
+              <label>Application deadline<input className="form-control" value={opportunityDraft.deadline_hint} onChange={e => setOpportunityDraft({ ...opportunityDraft, deadline_hint: e.target.value })} placeholder="Optional" /></label>
+              <label>Application URL<input className="form-control" value={opportunityDraft.apply_url} onChange={e => setOpportunityDraft({ ...opportunityDraft, apply_url: e.target.value })} placeholder="https://..." /></label>
+              <label className="form-grid-full">Skills (comma separated)<input className="form-control" value={opportunityDraft.skills} onChange={e => setOpportunityDraft({ ...opportunityDraft, skills: e.target.value })} placeholder="Python, SQL, Power BI" /></label>
+            </div>
+            <div className="d-flex gap-2 mt-3"><button className="btn btn-sm btn-primary" disabled={opportunityBusy === item.id || !opportunityDraft.job_title.trim() || !opportunityDraft.company.trim()} onClick={() => saveOpportunityDetails(item.id)}>{opportunityBusy === item.id ? "Saving…" : "Save details"}</button><button className="btn btn-sm btn-outline-secondary" onClick={() => setEditingOpportunity("")}>Cancel</button></div>
+          </div>}
           <div className="email-opportunity-footer"><span>From {item.email_sender}</span><div>
             {item.apply_url && <a href={item.apply_url} target="_blank" rel="noreferrer">Open application link ↗</a>}
+            {!item.created_job_id && <button className="btn btn-sm btn-outline-primary" disabled={opportunityBusy === item.id} onClick={() => startEditing(item)}>Edit details</button>}
             {item.review_status !== "dismissed" && <button className="btn btn-sm btn-outline-secondary" disabled={opportunityBusy === item.id} onClick={() => updateOpportunity(item.id, "dismissed")}>Dismiss</button>}
             {!item.created_job_id && <button className="btn btn-sm btn-primary" disabled={opportunityBusy === item.id || !item.job_title || !item.company} onClick={() => addOpportunityToJobs(item.id)}>{opportunityBusy === item.id ? "Saving…" : "Add to Job Discovery"}</button>}
             {item.created_job_id && <span className="text-success small"><CheckCircle2 size={14}/> Added to Job Discovery</span>}
