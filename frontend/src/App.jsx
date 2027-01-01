@@ -8,7 +8,8 @@ import {
   analyzeResume, fetchCandidateProfile, fetchCandidateSkills, fetchHealth,
   updateCandidateProfile, uploadResume, fetchJobs, createJob,
   fetchGmailStatus, fetchGmailEmails, syncGmail, disconnectGmail, gmailConnectUrl,
-  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity, updateEmailOpportunity
+  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity, updateEmailOpportunity,
+  fetchApplications, decideApplication
 } from "./api";
 
 const navigation = [
@@ -111,6 +112,7 @@ function App() {
 
         {active === "Job Discovery" && <JobDiscovery />}
         {active === "Email Intelligence" && <EmailIntelligence />}
+        {active === "Applications" && <Applications />}
         {active !== "Overview" && active !== "My Profile" && active !== "Job Discovery" && active !== "Email Intelligence" && <div className="panel placeholder-panel"><div className="placeholder-icon"><Settings size={28} /></div><h3>{active} is coming in a later milestone</h3><p>This section will be connected as its integration and data model are implemented.</p><button className="btn btn-outline-primary" onClick={() => setActive("Overview")}>Back to overview</button></div>}
         <div className="footer-note">CareerPilot AI is in early development. External messages and job applications always require your approval.</div>
       </main>
@@ -346,6 +348,57 @@ function EmailIntelligence() {
         </article>)}</div>}
     </section>
     <p className="email-privacy-note">Privacy: message metadata, snippets and extracted opportunity details are stored locally. Full email bodies are processed in memory and not saved. CareerPilot does not send, archive or delete messages.</p>
+  </div>;
+}
+
+function Applications() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const result = await fetchApplications();
+      setItems(result.items || []);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not load application drafts.");
+    } finally { setLoading(false); }
+  }
+  useEffect(() => { load(); }, []);
+
+  async function decide(id, decision) {
+    setBusy(id); setError(""); setNotice("");
+    try {
+      const result = await decideApplication(id, decision);
+      setNotice(decision === "approve"
+        ? "Application approved. It is ready for submission when a supported application connector is available."
+        : "Application draft rejected.");
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not update application approval.");
+    } finally { setBusy(""); }
+  }
+
+  return <div className="job-workspace">
+    <section className="job-intro"><div><span className="eyebrow light">APPLICATION AGENT</span><h2>Review applications prepared by CareerPilot.</h2><p>CareerPilot prepares a draft and selects your latest analysed resume. Nothing is submitted without your approval.</p></div><button className="btn btn-light" onClick={load}><RefreshCw size={16} className="me-2"/>Refresh</button></section>
+    {notice && <div className="alert alert-success mt-3">{notice}</div>}
+    {error && <div className="alert alert-warning mt-3">{error}</div>}
+    <section className="panel mt-3">
+      <div className="job-results-heading"><div><span className="eyebrow">YOUR APPLICATIONS</span><h3>Approval queue</h3></div><span className="result-count">{items.filter(item => item.status === "pending_approval").length} awaiting approval</span></div>
+      {loading ? <p className="muted">Loading application drafts…</p> : items.length === 0 ? <div className="empty-jobs"><FileText size={28}/><strong>No application drafts yet</strong><span>Add a job from Email Intelligence or Job Discovery to prepare an application draft.</span></div> :
+        <div className="job-list">{items.map(item => <article className="email-opportunity-card" key={item.id}>
+          <div className="email-opportunity-header"><div><h4>{item.job_title} · {item.company}</h4><strong>{item.location || "Location not specified"}</strong><span>{item.source} · Match score {item.match_score}%</span></div><span className={"opportunity-status status-" + item.status}>{item.status.replaceAll("_", " ")}</span></div>
+          <div className="mt-3"><strong>Cover letter draft</strong><pre className="resume-preview">{item.cover_letter}</pre></div>
+          <div className="email-opportunity-footer"><span>{item.resume_id ? "Analysed resume selected" : "No analysed resume selected — upload one in My Profile"}</span><div>
+            {item.source_url && <a href={item.source_url} target="_blank" rel="noreferrer">View job ↗</a>}
+            {item.status === "pending_approval" && <><button className="btn btn-sm btn-outline-secondary" disabled={busy === item.id} onClick={() => decide(item.id, "reject")}>Reject</button><button className="btn btn-sm btn-primary" disabled={busy === item.id} onClick={() => decide(item.id, "approve")}>{busy === item.id ? "Saving…" : "Approve application"}</button></>}
+            {item.status === "approved" && <span className="text-success small">Approved · Awaiting supported submission method</span>}
+          </div></div>
+        </article>)}</div>}
+    </section>
   </div>;
 }
 
