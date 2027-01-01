@@ -2,7 +2,7 @@ import base64
 import json
 from datetime import datetime, timezone
 from email.header import decode_header, make_header
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
@@ -77,7 +77,10 @@ def authorization_url(db: Session) -> str:
         prompt="consent",
     )
     signer = URLSafeTimedSerializer(settings.secret_key, salt="careerpilot-gmail-oauth")
-    return url + "&" + urlencode({"state": signer.dumps(state)})
+    parts = urlsplit(url)
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    query["state"] = signer.dumps(state)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
 def _decode_state(signed_state: str) -> str:
