@@ -82,3 +82,13 @@ def test_job_title_can_be_extracted_from_job_alert_subject():
         "Company: Example Analytics. Location: Kolkata.",
     )
     assert result["job_title_hint"] == "Junior Data Analyst"
+
+
+def test_internshala_tracking_url_is_unwrapped_and_parsed():
+    result = extract_job_details(
+        "Top opportunities of the week matching your profile",
+        "Apply here: https://et.internshala.com/CL0/https:%2F%2Finternshala.com%2Fjob%2Fdetail%2Ffresher-remote-rl-engineer-job-at-vedronai1798689438%3Futm_source%3Dstudent_digest/1/token",
+    )
+    assert result["job_title_hint"] == "Rl Engineer"
+    assert result["company_hint"] == "Vedronai"
+    assert result["apply_url_hint"].startswith("https://internshala.com/job/detail/")
