@@ -248,6 +248,18 @@ def _upsert_email_opportunities(db: Session, candidate_id, email: JobEmail, subj
     existing = list(db.scalars(
         select(EmailOpportunity).where(EmailOpportunity.job_email_id == email.id)
     ))
+    # Remove only machine-generated pending rows that have a job URL
+    # but no identifiable title or employer. Keep broad alerts (e.g. Jobaaj)
+    # and all reviewed/converted records untouched.
+    for item in existing:
+        if (item.review_status == "pending" and not item.created_job_id
+                and item.apply_url and (not item.job_title or not item.company)):
+            db.delete(item)
+    existing = [
+        item for item in existing
+        if not (item.review_status == "pending" and not item.created_job_id
+                and item.apply_url and (not item.job_title or not item.company))
+    ]
     reusable = next((
         item for item in existing
         if item.review_status == "pending" and not item.created_job_id
@@ -259,6 +271,8 @@ def _upsert_email_opportunities(db: Session, candidate_id, email: JobEmail, subj
             (details.get("company_hint") or "")
         )
         if not identity.strip("|"):
+            continue
+        if not details.get("job_title_hint") or not details.get("company_hint"):
             continue
         source_key = hashlib.sha256(identity.lower().encode("utf-8")).hexdigest()
         opportunity = next((item for item in existing if item.source_key == source_key), None)
