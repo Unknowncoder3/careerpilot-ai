@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import {
   analyzeResume, fetchCandidateProfile, fetchCandidateSkills, fetchHealth,
-  updateCandidateProfile, uploadResume
+  updateCandidateProfile, uploadResume, fetchJobs, createJob
 } from "./api";
 
 const navigation = [
@@ -94,7 +94,8 @@ function App() {
 
         {active === "My Profile" && candidate && <ProfileEditor candidate={candidate} skills={skills} onSaved={async (message) => { setNotice(message); await loadDashboard(); }} />}
 
-        {active !== "Overview" && active !== "My Profile" && <div className="panel placeholder-panel"><div className="placeholder-icon"><Settings size={28} /></div><h3>{active} is coming in a later milestone</h3><p>This section will be connected as its integration and data model are implemented.</p><button className="btn btn-outline-primary" onClick={() => setActive("Overview")}>Back to overview</button></div>}
+        {active === "Job Discovery" && <JobDiscovery />}
+        {active !== "Overview" && active !== "My Profile" && active !== "Job Discovery" && <div className="panel placeholder-panel"><div className="placeholder-icon"><Settings size={28} /></div><h3>{active} is coming in a later milestone</h3><p>This section will be connected as its integration and data model are implemented.</p><button className="btn btn-outline-primary" onClick={() => setActive("Overview")}>Back to overview</button></div>}
         <div className="footer-note">CareerPilot AI is in early development. External messages and job applications always require your approval.</div>
       </main>
     </div>
@@ -167,6 +168,112 @@ function ProfileEditor({ candidate, skills, onSaved }) {
       <div className="skills-section"><h4>Skills on your profile <span>{skills.length}</span></h4>{skills.length ? <div className="skill-list">{skills.map(skill => <span className="skill-chip" key={skill.id}>{skill.name}</span>)}</div> : <p className="muted">No skills detected yet. Upload your resume to get started.</p>}</div>
     </div>
   </div>;
+}
+
+
+
+function JobDiscovery() {
+  const [jobs, setJobs] = useState([]);
+  const [query, setQuery] = useState("");
+  const [location, setLocation] = useState("");
+  const [minScore, setMinScore] = useState("0");
+  const [recommendation, setRecommendation] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    title: "", company: "", location: "Kolkata, India", required_skills: "",
+    description: "", experience_level: "fresher", employment_type: "Full-time",
+    salary_min: "", salary_max: "", salary_period: "yearly", source: "Manual", source_url: ""
+  });
+
+  async function loadJobs() {
+    setLoading(true); setError("");
+    try {
+      const result = await fetchJobs({
+        q: query || undefined, location: location || undefined,
+        min_score: Number(minScore), recommendation: recommendation || undefined,
+        limit: 100,
+      });
+      setJobs(result.items || []);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not load jobs. Make sure your candidate profile exists.");
+    } finally { setLoading(false); }
+  }
+  useEffect(() => { loadJobs(); }, []);
+
+  function updateForm(event) {
+    setForm(current => ({ ...current, [event.target.name]: event.target.value }));
+  }
+  async function submitJob(event) {
+    event.preventDefault(); setSaving(true); setError(""); setNotice("");
+    try {
+      await createJob({
+        ...form,
+        required_skills: form.required_skills.split(/[,;]+/).map(x => x.trim()).filter(Boolean),
+        salary_min: form.salary_min === "" ? null : Number(form.salary_min),
+        salary_max: form.salary_max === "" ? null : Number(form.salary_max),
+        source_url: form.source_url || null,
+      });
+      setNotice("Job saved and matched against your candidate profile.");
+      setShowForm(false);
+      setForm(current => ({ ...current, title: "", company: "", required_skills: "", description: "", salary_min: "", salary_max: "", source_url: "" }));
+      await loadJobs();
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not save this job. Check the details and salary range.");
+    } finally { setSaving(false); }
+  }
+
+  return <div className="job-workspace">
+    <section className="job-intro"><div><span className="eyebrow light">CAREER INTELLIGENCE</span><h2>Find the roles that fit your next move.</h2><p>Add a job description and CareerPilot will score it against your profile, skills, location and salary preferences.</p></div><button className="btn btn-light" onClick={() => setShowForm(value => !value)}><BriefcaseBusiness size={16} className="me-2" />{showForm ? "Close form" : "Add a job"}</button></section>
+    {notice && <div className="alert alert-success mt-3">{notice}</div>}
+    {error && <div className="alert alert-warning mt-3">{error}</div>}
+    {showForm && <form className="panel job-form-panel mt-3" onSubmit={submitJob}>
+      <div className="panel-heading"><div><span className="eyebrow">JOB INPUT</span><h3>Add a job opportunity</h3></div><FileText size={20}/></div>
+      <div className="form-grid">
+        <Field label="Job title" name="title" value={form.title} onChange={updateForm} required />
+        <Field label="Company" name="company" value={form.company} onChange={updateForm} required />
+        <Field label="Location" name="location" value={form.location} onChange={updateForm} />
+        <Field label="Required skills (comma separated)" name="required_skills" value={form.required_skills} onChange={updateForm} placeholder="Python, SQL, Power BI" />
+        <Field label="Experience requirement" name="experience_level" value={form.experience_level} onChange={updateForm} />
+        <Field label="Employment type" name="employment_type" value={form.employment_type} onChange={updateForm} />
+        <Field label="Minimum salary" name="salary_min" type="number" value={form.salary_min} onChange={updateForm} />
+        <Field label="Maximum salary" name="salary_max" type="number" value={form.salary_max} onChange={updateForm} />
+        <Field label="Source (e.g. Naukri, LinkedIn)" name="source" value={form.source} onChange={updateForm} />
+        <Field label="Job URL (optional)" name="source_url" value={form.source_url} onChange={updateForm} />
+      </div>
+      <div className="field mt-3"><label htmlFor="job-description">Job description</label><textarea id="job-description" className="form-control" rows="5" name="description" value={form.description} onChange={updateForm} placeholder="Paste the job description and responsibilities here…"/></div>
+      <div className="d-flex gap-2 mt-3"><button className="btn btn-primary" disabled={saving}>{saving ? "Scoring job…" : "Save and analyse job"}</button><button type="button" className="btn btn-outline-secondary" onClick={() => setShowForm(false)}>Cancel</button></div>
+      <small className="text-secondary d-block mt-2">Use job details you are authorised to access. Duplicate jobs are detected and not stored twice.</small>
+    </form>}
+    <div className="panel job-filter-panel mt-3">
+      <div className="job-filter-grid">
+        <input className="form-control" placeholder="Search title, company or skills" value={query} onChange={e => setQuery(e.target.value)} />
+        <input className="form-control" placeholder="Filter location" value={location} onChange={e => setLocation(e.target.value)} />
+        <select className="form-select" value={minScore} onChange={e => setMinScore(e.target.value)}><option value="0">All match scores</option><option value="50">50% and above</option><option value="75">75% and above</option><option value="90">90% and above</option></select>
+        <select className="form-select" value={recommendation} onChange={e => setRecommendation(e.target.value)}><option value="">All recommendations</option><option value="apply">Apply</option><option value="review">Review</option><option value="low_match">Low match</option></select>
+        <button className="btn btn-primary" onClick={loadJobs}><Search size={15} className="me-1"/>Find jobs</button>
+      </div>
+      <div className="job-results-heading"><div><span className="eyebrow">YOUR OPPORTUNITIES</span><h3>Job matches</h3></div><span className="result-count">{jobs.length} shown</span></div>
+      {loading ? <p className="muted">Scoring opportunities…</p> : jobs.length === 0 ? <div className="empty-jobs"><BriefcaseBusiness size={30}/><strong>No jobs yet</strong><span>Add a job description to start building your personalised shortlist.</span></div> :
+        <div className="job-list">{jobs.map(match => <JobMatchCard key={match.job.id} match={match}/>)}</div>}
+    </div>
+  </div>;
+}
+
+function JobMatchCard({ match }) {
+  const job = match.job;
+  const badgeClass = match.recommendation === "apply" ? "match-apply" : match.recommendation === "review" ? "match-review" : "match-low";
+  return <article className="job-card">
+    <div className="job-card-main"><div className="job-company-mark">{(job.company || "C").slice(0,1).toUpperCase()}</div><div className="job-title-block"><h4>{job.title}</h4><strong>{job.company}</strong><span>{job.location} · {job.employment_type || "Employment type not specified"} · {job.source}</span></div></div>
+    <div className="job-score"><strong>{match.score}%</strong><span>match</span><span className={`recommendation-pill ${badgeClass}`}>{match.recommendation.replace("_"," ")}</span></div>
+    <p className="job-explanation">{match.explanation}</p>
+    <div className="job-skills"><div><b>Matched</b>{match.matched_skills.length ? match.matched_skills.map(skill => <span className="skill-chip" key={skill}>{skill}</span>) : <span className="muted">None identified</span>}</div><div><b>Missing</b>{match.missing_skills.length ? match.missing_skills.map(skill => <span className="missing-chip" key={skill}>{skill}</span>) : <span className="muted">No listed gaps</span>}</div></div>
+    <div className="job-score-breakdown"><span>Skills <b>{match.skills_score}/40</b></span><span>Role <b>{match.role_score}/25</b></span><span>Location <b>{match.location_score}/15</b></span><span>Experience <b>{match.experience_score}/10</b></span><span>Salary <b>{match.salary_score}/10</b></span></div>
+    <div className="job-card-footer"><span>{job.salary_min || job.salary_max ? `Salary: ${job.currency} ${job.salary_min ?? "—"}–${job.salary_max ?? "—"} ${job.salary_period}` : "Salary not disclosed"}</span>{job.source_url && <a href={job.source_url} target="_blank" rel="noreferrer">View original listing ↗</a>}</div>
+  </article>;
 }
 
 function Field({ label, name, value, onChange, type = "text", placeholder, required = false }) {
