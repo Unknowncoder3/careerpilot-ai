@@ -8,6 +8,7 @@ import {
   analyzeResume, fetchCandidateProfile, fetchCandidateSkills, fetchHealth,
   updateCandidateProfile, uploadResume, fetchJobs, createJob,
   fetchGmailStatus, fetchGmailEmails, syncGmail, disconnectGmail, gmailConnectUrl,
+  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity,
   fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity
 } from "./api";
 
@@ -192,10 +193,12 @@ function ProfileEditor({ candidate, skills, onSaved }) {
 
 function EmailIntelligence() {
   const [status, setStatus] = useState(null);
-  const [emails, setEmails] = useState([]);\n  const [opportunities, setOpportunities] = useState([]);\n  const [opportunityBusy, setOpportunityBusy] = useState("");
+  const [emails, setEmails] = useState([]);
+  const [opportunities, setOpportunities] = useState([]);
   const [category, setCategory] = useState("");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [opportunityBusy, setOpportunityBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -205,10 +208,15 @@ function EmailIntelligence() {
       const current = await fetchGmailStatus();
       setStatus(current);
       if (current.connected) {
-        const result = await fetchGmailEmails({ category: category || undefined, limit: 100 });
-        setEmails(result.items || []);
+        const [emailResult, opportunityResult] = await Promise.all([
+          fetchGmailEmails({ category: category || undefined, limit: 100 }),
+          fetchEmailOpportunities({ limit: 100 }),
+        ]);
+        setEmails(emailResult.items || []);
+        setOpportunities(opportunityResult.items || []);
       } else {
-        setEmails([]);\n        setOpportunities([]);
+        setEmails([]);
+        setOpportunities([]);
       }
     } catch (err) {
       setError(err.response?.data?.detail || "Could not load Gmail integration status.");
@@ -220,10 +228,10 @@ function EmailIntelligence() {
     setSyncing(true); setError(""); setNotice("");
     try {
       const result = await syncGmail();
-      setNotice(`Sync complete: ${result.new_messages} new emails analysed from ${result.fetched} recent messages.`);
+      setNotice("Sync complete: " + result.new_messages + " new emails analysed from " + result.fetched + " recent messages.");
       await load();
     } catch (err) {
-      setError(err.response?.data?.detail || "Gmail sync failed. Reconnect Gmail and try again.");
+      setError(err.response?.data?.detail || "Gmail sync failed. Check the backend logs.");
     } finally { setSyncing(false); }
   }
   async function disconnect() {
@@ -232,50 +240,80 @@ function EmailIntelligence() {
       await disconnectGmail();
       setStatus({ connected: false });
       setEmails([]);
+      setOpportunities([]);
       setNotice("Gmail disconnected. Previously imported email summaries were retained.");
     } catch (err) {
       setError(err.response?.data?.detail || "Could not disconnect Gmail.");
     }
   }
+  async function updateOpportunity(id, statusValue) {
+    setOpportunityBusy(id); setError(""); setNotice("");
+    try {
+      await reviewEmailOpportunity(id, statusValue);
+      setNotice("Opportunity marked " + statusValue + ".");
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not update opportunity.");
+    } finally { setOpportunityBusy(""); }
+  }
+  async function addOpportunityToJobs(id) {
+    setOpportunityBusy(id); setError(""); setNotice("");
+    try {
+      const result = await convertEmailOpportunity(id);
+      setNotice(result.message || "Opportunity added to Job Discovery.");
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not add this opportunity. Review the extracted details.");
+    } finally { setOpportunityBusy(""); }
+  }
 
   const categoryLabel = {
     job_alert: "Job alert", application_update: "Application update",
-    recruiter_message: "Recruiter message", promotion: "Promotion", other: "Other"
+    recruiter_message: "Recruiter message", interview: "Interview",
+    assessment: "Assessment", offer: "Offer", rejection: "Rejection",
+    promotion: "Promotion", other: "Other"
   };
   return <div className="email-workspace">
-    <section className="job-intro"><div><span className="eyebrow light">INBOX INTELLIGENCE</span><h2>Turn job emails into clear next steps.</h2><p>Connect Gmail in read-only mode. CareerPilot will classify recent job alerts, recruiter messages and application updates.</p></div>
-      {status?.connected ? <button className="btn btn-light" disabled={syncing} onClick={sync}><RefreshCw size={16} className="me-2"/>{syncing ? "Syncing…" : "Sync Gmail"}</button> : <a className="btn btn-light" href={gmailConnectUrl}> <Mail size={16} className="me-2"/>Connect Gmail</a>}
+    <section className="job-intro"><div><span className="eyebrow light">INBOX INTELLIGENCE</span><h2>Turn job emails into clear next steps.</h2><p>CareerPilot classifies career emails, extracts job details and prepares opportunities for your review.</p></div>
+      {status?.connected ? <button className="btn btn-light" disabled={syncing} onClick={sync}><RefreshCw size={16} className="me-2"/>{syncing ? "Syncing…" : "Sync Gmail"}</button> : <a className="btn btn-light" href={gmailConnectUrl}><Mail size={16} className="me-2"/>Connect Gmail</a>}
     </section>
     {notice && <div className="alert alert-success mt-3">{notice}</div>}
     {error && <div className="alert alert-warning mt-3">{error}</div>}
     <section className="panel gmail-connection mt-3">
       <div className="panel-heading"><div><span className="eyebrow">ACCOUNT CONNECTION</span><h3>Gmail status</h3></div><Mail size={21}/></div>
       {loading ? <p className="muted">Checking connection…</p> : status?.connected ?
-        <div className="gmail-connected"><span className="gmail-dot"/><div><strong>{status.email_address}</strong><span>Connected · Read-only access</span><small>{status.last_synced_at ? `Last synced: ${new Date(status.last_synced_at).toLocaleString()}` : "Not synced yet"}</small></div><button className="btn btn-sm btn-outline-secondary ms-auto" onClick={disconnect}>Disconnect</button></div> :
+        <div className="gmail-connected"><span className="gmail-dot"/><div><strong>{status.email_address}</strong><span>Connected · Read-only access</span><small>{status.last_synced_at ? "Last synced: " + new Date(status.last_synced_at).toLocaleString() : "Not synced yet"}</small></div><button className="btn btn-sm btn-outline-secondary ms-auto" onClick={disconnect}>Disconnect</button></div> :
         <div className="gmail-not-connected"><div className="gmail-icon"><Mail size={23}/></div><div><strong>Gmail is not connected</strong><p>Connect your account to import the last 30 days of messages. CareerPilot requests Gmail read-only permission and never sends or deletes email.</p><a href={gmailConnectUrl}>Connect your Gmail account ↗</a></div></div>}
     </section>
     <section className="panel email-list-panel mt-3">
-      <div className="email-list-header"><div><span className="eyebrow">INBOX ANALYSIS</span><h3>Detected career emails</h3></div><select className="form-select email-category-select" value={category} onChange={e => setCategory(e.target.value)}><option value="">All categories</option><option value="job_alert">Job alerts</option><option value="recruiter_message">Recruiter messages</option><option value="application_update">Application updates</option><option value="interview">Interviews</option><option value="assessment">Assessments</option><option value="offer">Offers</option><option value="rejection">Rejections</option><option value="promotion">Promotions</option><option value="other">Other</option></select></div>
+      <div className="email-list-header"><div><span className="eyebrow">INBOX ANALYSIS</span><h3>Detected career emails</h3></div><select className="form-select email-category-select" value={category} onChange={e => setCategory(e.target.value)}>
+        <option value="">All categories</option><option value="job_alert">Job alerts</option><option value="recruiter_message">Recruiter messages</option><option value="application_update">Application updates</option><option value="interview">Interviews</option><option value="assessment">Assessments</option><option value="offer">Offers</option><option value="rejection">Rejections</option><option value="promotion">Promotions</option><option value="other">Other</option>
+      </select></div>
       {!status?.connected ? <div className="empty-jobs"><Mail size={30}/><strong>Connect Gmail to begin</strong><span>Your imported messages will appear here after the first sync.</span></div> :
         loading ? <p className="muted">Loading emails…</p> : emails.length === 0 ? <div className="empty-jobs"><Mail size={30}/><strong>No matching emails found</strong><span>Run Sync Gmail or change the category filter.</span></div> :
-        <div className="email-list">{emails.map(email => <article className="email-card" key={email.id}><div className="email-card-top"><div><h4>{email.subject || "(No subject)"}</h4><span>{email.sender}</span></div><span className={`email-category email-${email.category}`}>{categoryLabel[email.category] || "Other"}</span></div><p>{email.snippet}</p><div className="email-card-bottom"><span>{email.received_at ? new Date(email.received_at).toLocaleString() : "Date unavailable"}</span><span>Classification confidence: {email.confidence}%</span><strong>{email.suggested_action.replaceAll("_"," ")}</strong></div>{(email.job_title_hint || email.company_hint) && <div className="email-hints">{email.job_title_hint && <span>Role hint: {email.job_title_hint}</span>}{email.company_hint && <span>Company hint: {email.company_hint}</span>}</div>}</article>)}</div>}
+        <div className="email-list">{emails.map(email => <article className="email-card" key={email.id}>
+          <div className="email-card-top"><div><h4>{email.subject || "(No subject)"}</h4><span>{email.sender}</span></div><span className={"email-category email-" + email.category}>{categoryLabel[email.category] || "Other"}</span></div>
+          <p>{email.snippet}</p>
+          <div className="email-card-bottom"><span>{email.received_at ? new Date(email.received_at).toLocaleString() : "Date unavailable"}</span><span>Classification confidence: {email.confidence}%</span><strong>{email.suggested_action.replaceAll("_", " ")}</strong></div>
+          {(email.job_title_hint || email.company_hint) && <div className="email-hints">{email.job_title_hint && <span>Role hint: {email.job_title_hint}</span>}{email.company_hint && <span>Company hint: {email.company_hint}</span>}</div>}
+        </article>)}</div>}
     </section>
-
     <section className="panel email-opportunities-panel mt-3">
-      <div className="email-list-header"><div><span className="eyebrow">EXTRACTED JOB LEADS</span><h3>Opportunities from Gmail</h3><p className="muted mb-0">Review extracted details before adding a vacancy to Job Discovery.</p></div><span className="result-count">{opportunities.filter(item => item.review_status === "pending").length} pending review</span></div>
+      <div className="email-list-header"><div><span className="eyebrow">EXTRACTED JOB LEADS</span><h3>Opportunities from Gmail</h3><p className="muted mb-0">Review details before adding a vacancy to Job Discovery.</p></div><span className="result-count">{opportunities.filter(item => item.review_status === "pending").length} pending review</span></div>
       {!status?.connected ? <div className="empty-jobs"><Mail size={28}/><strong>Connect Gmail to extract opportunities</strong></div> :
-        opportunities.length === 0 ? <div className="empty-jobs"><BriefcaseBusiness size={28}/><strong>No structured job leads yet</strong><span>Sync job-alert emails. CareerPilot will extract available role, company, location and skill details.</span></div> :
+        loading ? <p className="muted">Loading opportunities…</p> : opportunities.length === 0 ? <div className="empty-jobs"><BriefcaseBusiness size={28}/><strong>No structured job leads yet</strong><span>Sync job-alert emails. CareerPilot will extract available role, company, location and skills.</span></div> :
         <div className="email-opportunity-list">{opportunities.map(item => <article className="email-opportunity-card" key={item.id}>
-          <div className="email-opportunity-header"><div><h4>{item.job_title || "Job title not confidently detected"}</h4><strong>{item.company || "Company not confidently detected"}</strong><span>{item.email_subject}</span></div><span className={`opportunity-status status-${item.review_status}`}>{item.review_status}</span></div>
+          <div className="email-opportunity-header"><div><h4>{item.job_title || "Job title not confidently detected"}</h4><strong>{item.company || "Company not confidently detected"}</strong><span>{item.email_subject}</span></div><span className={"opportunity-status status-" + item.review_status}>{item.review_status}</span></div>
           <div className="opportunity-facts">{item.location && <span><b>Location</b>{item.location}</span>}{item.salary_hint && <span><b>Salary</b>{item.salary_hint}</span>}{item.deadline_hint && <span><b>Deadline</b>{item.deadline_hint}</span>}{item.skills?.length > 0 && <span><b>Skills</b>{item.skills.join(", ")}</span>}</div>
-          <div className="email-opportunity-footer"><span>From {item.email_sender}</span><div>{item.apply_url && <a href={item.apply_url} target="_blank" rel="noreferrer">Open application link ↗</a>}
+          <div className="email-opportunity-footer"><span>From {item.email_sender}</span><div>
+            {item.apply_url && <a href={item.apply_url} target="_blank" rel="noreferrer">Open application link ↗</a>}
             {item.review_status !== "dismissed" && <button className="btn btn-sm btn-outline-secondary" disabled={opportunityBusy === item.id} onClick={() => updateOpportunity(item.id, "dismissed")}>Dismiss</button>}
             {!item.created_job_id && <button className="btn btn-sm btn-primary" disabled={opportunityBusy === item.id || !item.job_title || !item.company} onClick={() => addOpportunityToJobs(item.id)}>{opportunityBusy === item.id ? "Saving…" : "Add to Job Discovery"}</button>}
             {item.created_job_id && <span className="text-success small"><CheckCircle2 size={14}/> Added to Job Discovery</span>}
           </div></div>
         </article>)}</div>}
     </section>
-\n    <p className="email-privacy-note">Privacy: only message metadata, snippets and classification results are stored. Full email bodies are processed in memory and not saved. CareerPilot does not send, archive or delete messages.</p>
+    <p className="email-privacy-note">Privacy: message metadata, snippets and extracted opportunity details are stored locally. Full email bodies are processed in memory and not saved. CareerPilot does not send, archive or delete messages.</p>
   </div>;
 }
 
