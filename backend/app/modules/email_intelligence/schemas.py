@@ -1,0 +1,38 @@
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+
+
+class GmailStatus(BaseModel):
+    connected: bool
+    email_address: str | None = None
+    connected_at: datetime | None = None
+    last_synced_at: datetime | None = None
+    scopes: list[str] = ["gmail.readonly"]
+
+
+class JobEmailRead(BaseModel):
+    id: UUID
+    sender: str
+    subject: str
+    received_at: datetime | None
+    snippet: str
+    category: str
+    confidence: int
+    suggested_action: str
+    job_title_hint: str | None = None
+    company_hint: str | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+class EmailListRead(BaseModel):
+    total: int
+    items: list[JobEmailRead]
+
+
+class GmailSyncRead(BaseModel):
+    fetched: int
+    new_messages: int
+    updated_messages: int
+    categories: dict[str, int]
