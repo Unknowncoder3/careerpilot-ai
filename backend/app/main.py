@@ -26,7 +26,7 @@ async def lifespan(_: FastAPI):
                 "ADD COLUMN IF NOT EXISTS source_key VARCHAR(64)"
             ))
             connection.execute(text(
-                "UPDATE email_opportunities SET source_key = id::text "
+                "UPDATE email_opportunities SET source_key = 'legacy:' || id::text "
                 "WHERE source_key IS NULL"
             ))
             connection.execute(text(
@@ -37,12 +37,8 @@ async def lifespan(_: FastAPI):
                 "DROP CONSTRAINT IF EXISTS uq_email_opportunity_job_email"
             ))
             connection.execute(text(
-                "DO $ BEGIN "
-                "IF NOT EXISTS (SELECT 1 FROM pg_constraint "
-                "WHERE conname = 'uq_email_opportunity_source_key') THEN "
-                "ALTER TABLE email_opportunities ADD CONSTRAINT "
-                "uq_email_opportunity_source_key UNIQUE (job_email_id, source_key); "
-                "END IF; END $"
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_email_opportunity_source_key "
+                "ON email_opportunities (job_email_id, source_key)"
             ))
     yield
 
