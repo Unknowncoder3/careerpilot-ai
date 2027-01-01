@@ -64,3 +64,20 @@
 .empty-jobs{display:flex;flex-direction:column;align-items:center;gap:8px;padding:45px 15px;color:#93a0b1}.empty-jobs strong{font-size:13px;color:#51647c}.empty-jobs span{font-size:11px;text-align:center}
 @media(max-width:1100px){.job-filter-grid{grid-template-columns:1fr 1fr}.job-filter-grid .btn{min-height:38px}}
 @media(max-width:700px){.job-intro{align-items:flex-start;flex-direction:column}.job-intro h2{font-size:20px}.job-filter-grid{grid-template-columns:1fr}.job-skills{grid-template-columns:1fr}.job-score-breakdown{gap:9px}.job-card-footer{flex-direction:column}.job-score{margin-top:0;float:none;align-items:flex-start;margin:12px 0 0 50px}}
+
+.gmail-connection,.email-list-panel{padding:21px}
+.gmail-connected{display:flex;align-items:center;gap:11px;border:1px solid #dcefe7;background:#f7fcf9;border-radius:10px;padding:14px}
+.gmail-dot{height:10px;width:10px;border-radius:50%;background:#1ba67b;flex-shrink:0;box-shadow:0 0 0 4px #dff5eb}
+.gmail-connected>div{display:flex;flex-direction:column;gap:3px}.gmail-connected strong{font-size:12px;color:#263b50}.gmail-connected span,.gmail-connected small{font-size:10px;color:#8290a0}
+.gmail-not-connected{display:flex;align-items:flex-start;gap:13px}.gmail-icon{height:43px;width:43px;flex-shrink:0;display:grid;place-items:center;border-radius:12px;background:#edf4ff;color:#3975b8}
+.gmail-not-connected strong{font-size:13px;color:#25364c}.gmail-not-connected p{font-size:11px;color:#8491a2;margin:4px 0 7px;max-width:680px}.gmail-not-connected a{font-size:11px;color:#326cae;text-decoration:none;font-weight:700}
+.email-list-header{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:15px}.email-list-header h3{font-size:17px;margin:4px 0 0;color:#1b2b43}.email-category-select{max-width:190px;font-size:11px;min-height:36px}
+.email-list{display:flex;flex-direction:column;gap:10px}.email-card{border:1px solid #e8edf4;border-radius:10px;padding:14px 15px;background:#fff}
+.email-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.email-card-top h4{font-size:12px;font-weight:750;color:#25364c;margin:0 0 3px}.email-card-top>div>span{font-size:10px;color:#8995a5}
+.email-category{font-size:9px;font-weight:750;border-radius:20px;padding:5px 9px;white-space:nowrap;background:#eef2f7;color:#68788d}
+.email-job_alert{background:#e8f2ff;color:#326cae}.email-application_update{background:#e7f7ef;color:#17845f}.email-recruiter_message{background:#f0eaff;color:#7651ae}.email-promotion{background:#fff4df;color:#9a6b12}
+.email-card>p{font-size:10px;line-height:1.5;color:#69788b;margin:10px 0}
+.email-card-bottom{display:flex;gap:13px;flex-wrap:wrap;border-top:1px solid #f0f2f5;padding-top:9px;font-size:9px;color:#929dad}.email-card-bottom strong{margin-left:auto;color:#496887;text-transform:capitalize}
+.email-hints{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.email-hints span{font-size:9px;color:#456b98;background:#f0f5fc;border-radius:6px;padding:5px 7px}
+.email-privacy-note{font-size:10px;line-height:1.5;color:#929dad;margin:13px 2px}
+@media(max-width:700px){.email-list-header{align-items:flex-start;flex-direction:column}.email-category-select{max-width:none;width:100%}.email-card-top{flex-direction:column}.email-card-bottom strong{margin-left:0}.gmail-connected{flex-wrap:wrap}.gmail-connected .ms-auto{margin-left:0!important}}
