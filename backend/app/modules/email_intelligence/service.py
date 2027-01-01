@@ -410,3 +410,26 @@ def convert_opportunity_to_job(db: Session, opportunity_id: UUID) -> dict:
     opportunity.review_status = "approved"
     db.commit()
     return {"created": created, "job_id": job.id, "message": "Opportunity added to Job Discovery."}
+
+
+def update_opportunity_details(db: Session, opportunity_id: UUID, payload: dict) -> dict:
+    candidate = _candidate(db)
+    opportunity = db.scalar(
+        select(EmailOpportunity).where(
+            EmailOpportunity.id == opportunity_id,
+            EmailOpportunity.candidate_id == candidate.id,
+        )
+    )
+    if not opportunity:
+        raise HTTPException(status_code=404, detail="Email opportunity not found.")
+    if opportunity.created_job_id:
+        raise HTTPException(status_code=409, detail="This opportunity has already been added to Job Discovery.")
+    opportunity.job_title = payload["job_title"].strip()
+    opportunity.company = payload["company"].strip()
+    opportunity.location = (payload.get("location") or "").strip() or None
+    opportunity.salary_hint = (payload.get("salary_hint") or "").strip() or None
+    opportunity.deadline_hint = (payload.get("deadline_hint") or "").strip() or None
+    opportunity.apply_url = (payload.get("apply_url") or "").strip() or None
+    opportunity.skills = "|".join(dict.fromkeys(skill.strip() for skill in payload.get("skills", []) if skill.strip()))
+    db.commit()
+    return {"id": opportunity.id, "message": "Opportunity details saved."}
