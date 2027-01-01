@@ -7,6 +7,7 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.modules.candidate import models as candidate_models  # noqa: F401
+from app.modules.email_intelligence import models as email_models  # noqa: F401
 from app.modules.jobs import models as job_models  # noqa: F401
 
 
@@ -20,7 +21,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.2.0",
+    version="0.3.0",
     description="AI-powered job discovery and career workflow assistant.",
     lifespan=lifespan,
 )
