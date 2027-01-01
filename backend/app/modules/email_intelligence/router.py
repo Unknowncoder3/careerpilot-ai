@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.modules.email_intelligence.schemas import EmailListRead, GmailStatus, GmailSyncRead, OpportunityListRead, OpportunityReview, OpportunityUpdate
 from app.modules.email_intelligence.service import (
     authorization_url, complete_authorization, connection_status,
-    disconnect_gmail, list_emails, list_opportunities, review_opportunity, convert_opportunity_to_job, sync_messages, update_opportunity_details,
+    disconnect_gmail, get_email_content, list_emails, list_opportunities, review_opportunity, convert_opportunity_to_job, sync_messages, update_opportunity_details,
 )
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,17 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
 @router.post("/sync", response_model=GmailSyncRead)
 def sync(db: Session = Depends(get_db)):
     return sync_messages(db)
+
+
+@router.get("/emails/{email_id}/content")
+def email_content(email_id: str, db: Session = Depends(get_db)):
+    from uuid import UUID
+    from fastapi import HTTPException
+    try:
+        parsed_id = UUID(email_id)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid email ID.")
+    return get_email_content(db, parsed_id)
 
 
 @router.get("/emails", response_model=EmailListRead)
