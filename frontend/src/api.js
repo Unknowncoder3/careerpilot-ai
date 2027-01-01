@@ -31,3 +31,16 @@ export async function analyzeResume(resumeId) {
   const { data } = await api.post(`/candidate/resume/${resumeId}/analyze`);
   return data;
 }
+
+export async function fetchJobs(params = {}) {
+  const { data } = await api.get("/jobs", { params });
+  return data;
+}
+export async function createJob(payload) {
+  const { data } = await api.post("/jobs", payload);
+  return data;
+}
+export async function fetchJob(jobId) {
+  const { data } = await api.get(`/jobs/${jobId}`);
+  return data;
+}
