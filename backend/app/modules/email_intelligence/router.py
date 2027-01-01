@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.modules.email_intelligence.schemas import EmailListRead, EmailOpportunityRead, EmailListRead, GmailStatus, GmailSyncRead, OpportunityListRead, OpportunityReview
+from app.modules.email_intelligence.schemas import EmailListRead, GmailStatus, GmailSyncRead, OpportunityListRead, OpportunityReview
 from app.modules.email_intelligence.service import (
     authorization_url, complete_authorization, connection_status,
     disconnect_gmail, list_emails, list_opportunities, review_opportunity, convert_opportunity_to_job, sync_messages,
@@ -47,7 +47,7 @@ def sync(db: Session = Depends(get_db)):
 
 @router.get("/emails", response_model=EmailListRead)
 def emails(
-    category: str | None = Query(default=None, pattern="^(job_alert|application_update|recruiter_message|promotion|other)$"),
+    category: str | None = Query(default=None, pattern="^(job_alert|application_update|recruiter_message|interview|assessment|offer|rejection|promotion|other)$"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
