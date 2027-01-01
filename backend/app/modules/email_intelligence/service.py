@@ -261,6 +261,41 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
             opportunity.skills = "|".join(details["skills_hint"])
         categories[record.category] = categories.get(record.category, 0) + 1
 
+    # Backfill opportunity rows for previously synced job-alert emails.
+    # The Gmail query fetches only the newest batch, so older stored alerts
+    # may no longer be visited by the normal per-message sync loop.
+    stored_job_alerts = db.scalars(
+        select(JobEmail).where(
+            JobEmail.candidate_id == candidate.id,
+            JobEmail.category == "job_alert",
+        )
+    )
+    for stored_email in stored_job_alerts:
+        opportunity = db.scalar(
+            select(EmailOpportunity).where(
+                EmailOpportunity.job_email_id == stored_email.id
+            )
+        )
+        if opportunity:
+            continue
+        details = extract_job_details(
+            stored_email.subject,
+            stored_email.body_text or stored_email.snippet,
+        )
+        db.add(
+            EmailOpportunity(
+                candidate_id=candidate.id,
+                job_email_id=stored_email.id,
+                job_title=details["job_title_hint"],
+                company=details["company_hint"],
+                location=details["location_hint"],
+                salary_hint=details["salary_hint"],
+                deadline_hint=details["deadline_hint"],
+                apply_url=details["apply_url_hint"],
+                skills="|".join(details["skills_hint"]),
+            )
+        )
+
     connection.last_synced_at = datetime.now(timezone.utc)
     db.commit()
     return {"fetched": len(refs), "new_messages": inserted, "updated_messages": updated, "categories": categories}
