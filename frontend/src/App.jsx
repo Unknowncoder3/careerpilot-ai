@@ -113,7 +113,7 @@ function App() {
         {active === "Job Discovery" && <JobDiscovery />}
         {active === "Email Intelligence" && <EmailIntelligence />}
         {active === "Applications" && <Applications />}
-        {active !== "Overview" && active !== "My Profile" && active !== "Job Discovery" && active !== "Email Intelligence" && <div className="panel placeholder-panel"><div className="placeholder-icon"><Settings size={28} /></div><h3>{active} is coming in a later milestone</h3><p>This section will be connected as its integration and data model are implemented.</p><button className="btn btn-outline-primary" onClick={() => setActive("Overview")}>Back to overview</button></div>}
+        {active !== "Overview" && active !== "My Profile" && active !== "Job Discovery" && active !== "Email Intelligence" && active !== "Applications" && <div className="panel placeholder-panel"><div className="placeholder-icon"><Settings size={28} /></div><h3>{active} is coming in a later milestone</h3><p>This section will be connected as its integration and data model are implemented.</p><button className="btn btn-outline-primary" onClick={() => setActive("Overview")}>Back to overview</button></div>}
         <div className="footer-note">CareerPilot AI is in early development. External messages and job applications always require your approval.</div>
       </main>
     </div>
