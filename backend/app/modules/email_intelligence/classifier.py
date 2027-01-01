@@ -91,31 +91,31 @@ def _internshala_slug_details(url: str) -> tuple[str | None, str | None]:
 
 
 def extract_job_details(subject: str, body: str) -> dict:
-    text = re.sub(r"\\s+", " ", f"{subject}. {body[:16000]}").strip()
+    text = re.sub(r"\s+", " ", f"{subject}. {body[:16000]}").strip()
     role = _first_match(text, (
-        r"(?:role|position|job title|opening)\\s*[:\\-]\\s*([^|.;]{3,120})",
-        r"(?:hiring for|opening for|looking for)\\s+([^|.;]{3,120})",
-        r"(?:opportunity for)\\s+([^|.;]{3,120})",
-        r"(?:new job alert|job alert)\\s*[:\\-]\\s*([^|.;]{3,120})",
-        r"^([^|.;]{3,100}?\\b(?:analyst|scientist|engineer|developer|intern|consultant|associate|manager)\\b[^|.;]{0,40})\\s*[.\\-]",
+        r"(?:role|position|job title|opening)\s*[:\-]\s*([^|.;]{3,120})",
+        r"(?:hiring for|opening for|looking for)\s+([^|.;]{3,120})",
+        r"(?:opportunity for)\s+([^|.;]{3,120})",
+        r"(?:new job alert|job alert)\s*[:\-]\s*([^|.;]{3,120})",
+        r"^([^|.;]{3,100}?\b(?:analyst|scientist|engineer|developer|intern|consultant|associate|manager)\b[^|.;]{0,40})\s*[.\-]",
     ))
-    if role and re.search(r"\\b(vacancies|openings|domains|opportunities|positions)\\b", role, re.I):
+    if role and re.search(r"\b(vacancies|openings|domains|opportunities|positions)\b", role, re.I):
         role = None
 
     company = _first_match(text, (
-        r"(?:company|employer|organisation|organization)\\s*[:\\-]\\s*([^|.;]{2,120})",
-        r"(?:at|with)\\s+([A-Z][A-Za-z0-9& .-]{1,70})(?:\\s+(?:is hiring|is looking|for the role))",
+        r"(?:company|employer|organisation|organization)\s*[:\-]\s*([^|.;]{2,120})",
+        r"(?:at|with)\s+([A-Z][A-Za-z0-9& .-]{1,70})(?:\s+(?:is hiring|is looking|for the role))",
     ))
     location = _first_match(text, (
-        r"(?:location|work location|job location|based in)\\s*[:\\-]\\s*([^|.;]{2,100})",
+        r"(?:location|work location|job location|based in)\s*[:\-]\s*([^|.;]{2,100})",
     ))
     salary = _first_match(text, (
-        r"(?:salary|CTC|compensation|pay range)\\s*[:\\-]?\\s*((?:INR|Rs\\.?|₹)?\\s?[\\d,.]+\\s*(?:LPA|Lakh|Lakhs|per annum|PA|per month|monthly)?)",
+        r"(?:salary|CTC|compensation|pay range)\s*[:\-]?\s*((?:INR|Rs\.?|₹)?\s?[\d,.]+\s*(?:LPA|Lakh|Lakhs|per annum|PA|per month|monthly)?)",
     ))
     deadline = _first_match(text, (
-        r"(?:apply before|application deadline|last date to apply|deadline)\\s*[:\\-]?\\s*([A-Za-z0-9, /-]{6,35})",
+        r"(?:apply before|application deadline|last date to apply|deadline)\s*[:\-]?\s*([A-Za-z0-9, /-]{6,35})",
     ))
-    raw_links = re.findall(r"https?://[^\\s<>\\]\\\"']+", body[:16000], re.I)
+    raw_links = re.findall(r"https?://[^\s<>\]\"']+", body[:16000], re.I)
     links = [_unwrap_tracking_url(link) for link in raw_links]
     apply_url = next((link for link in links if re.search(r"/job/detail/|/jobs?/|/careers?/|/apply", link, re.I)), None)
 
