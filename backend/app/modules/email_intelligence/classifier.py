@@ -34,9 +34,12 @@ def classify_email(subject: str, sender: str, body: str) -> dict:
         ("promotion", PROMOTION_TERMS, "ignore_or_archive"),
     ]
     scored = [(name, _contains_any(text, terms), action) for name, terms, action in rules]
-    category, hits, action = max(scored, key=lambda item: item[1])
-    if hits == 0:
+    # Rule order is intentional: specific transactional events (especially
+    # interviews and offers) must beat generic "application" wording.
+    matched = next((item for item in scored if item[1] > 0), None)
+    if not matched:
         return {"category": "other", "confidence": 0, "suggested_action": "review"}
+    category, hits, action = matched
     # Conservative confidence: this is a keyword classifier, not a model probability.
     confidence = min(96, 55 + 10 * hits)
     if category in {"interview", "assessment", "offer", "rejection"} and _contains_any(text, ("job", "application", "interview", "assessment", "offer", "recruiter")):
@@ -60,6 +63,8 @@ def extract_job_details(subject: str, body: str) -> dict:
         r"(?:role|position|job title|opening)\s*[:\-]\s*([^|.;]{3,120})",
         r"(?:hiring for|opening for|looking for)\s+([^|.;]{3,120})",
         r"(?:opportunity for)\s+([^|.;]{3,120})",
+        r"(?:new job alert|job alert)\s*[:\-]\s*([^|.;]{3,120})",
+        r"^([^|.;]{3,100}?\b(?:analyst|scientist|engineer|developer|intern|consultant|associate|manager)\b[^|.;]{0,40})\s*[.\-]",
     ))
     company = _first_match(text, (
         r"(?:company|employer|organisation|organization)\s*[:\-]\s*([^|.;]{2,120})",
