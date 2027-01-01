@@ -59,6 +59,16 @@ class OpportunityReview(BaseModel):
     status: str = Field(pattern="^(pending|approved|dismissed)$")
 
 
+class OpportunityUpdate(BaseModel):
+    job_title: str = Field(min_length=2, max_length=240)
+    company: str = Field(min_length=2, max_length=200)
+    location: str | None = Field(default=None, max_length=240)
+    salary_hint: str | None = Field(default=None, max_length=160)
+    deadline_hint: str | None = Field(default=None, max_length=120)
+    apply_url: str | None = Field(default=None, max_length=1000)
+    skills: list[str] = Field(default_factory=list)
+
+
 class OpportunityListRead(BaseModel):
     total: int
     items: list[EmailOpportunityRead]
