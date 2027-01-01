@@ -188,6 +188,10 @@ def extract_job_opportunities(subject: str, body: str) -> list[dict]:
         if company:
             details["company_hint"] = company
         details["apply_url_hint"] = url
+        # Only emit a separate opportunity when the link identifies a role
+        # and employer. Generic apply/redirect links are not job records.
+        if not details.get("job_title_hint") or not details.get("company_hint"):
+            continue
         # A digest-wide skill list may describe several roles, so keep skills
         # conservative and derive them from the URL-specific title only.
         title_text = details["job_title_hint"] or ""
