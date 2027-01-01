@@ -53,7 +53,7 @@ def _decrypt(value: str) -> str:
         raise HTTPException(status_code=500, detail="Stored Gmail credentials could not be decrypted. Check SECRET_KEY.") from exc
 
 
-def _flow(state: str | None = None) -> Flow:
+def _flow(state: str | None = None, code_verifier: str | None = None) -> Flow:
     if not _oauth_ready():
         raise HTTPException(status_code=503, detail="Gmail OAuth is not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.")
     client_config = {
@@ -65,7 +65,14 @@ def _flow(state: str | None = None) -> Flow:
             "redirect_uris": [settings.google_redirect_uri],
         }
     }
-    return Flow.from_client_config(client_config, scopes=GMAIL_SCOPES, state=state, redirect_uri=settings.google_redirect_uri)
+    return Flow.from_client_config(
+        client_config,
+        scopes=GMAIL_SCOPES,
+        state=state,
+        redirect_uri=settings.google_redirect_uri,
+        code_verifier=code_verifier,
+        autogenerate_code_verifier=code_verifier is None,
+    )
 
 
 def authorization_url(db: Session) -> str:
@@ -76,24 +83,36 @@ def authorization_url(db: Session) -> str:
         include_granted_scopes="true",
         prompt="consent",
     )
+    if not flow.code_verifier:
+        raise HTTPException(status_code=500, detail="Could not initialize Gmail PKCE verification. Try connecting again.")
     signer = URLSafeTimedSerializer(settings.secret_key, salt="careerpilot-gmail-oauth")
     parts = urlsplit(url)
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
-    query["state"] = signer.dumps(state)
+    # Encrypt the PKCE verifier before placing it in the signed OAuth state.
+    # This keeps the verifier confidential while allowing a stateless callback.
+    query["state"] = signer.dumps({
+        "state": state,
+        "code_verifier": _encrypt(flow.code_verifier),
+    })
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
-def _decode_state(signed_state: str) -> str:
+def _decode_state(signed_state: str) -> tuple[str, str]:
     signer = URLSafeTimedSerializer(settings.secret_key, salt="careerpilot-gmail-oauth")
     try:
-        return signer.loads(signed_state, max_age=600)
-    except (BadSignature, SignatureExpired) as exc:
+        payload = signer.loads(signed_state, max_age=600)
+        state = payload["state"]
+        encrypted_verifier = payload["code_verifier"]
+        if not isinstance(state, str) or not isinstance(encrypted_verifier, str):
+            raise ValueError("Invalid OAuth state payload")
+        return state, _decrypt(encrypted_verifier)
+    except (BadSignature, SignatureExpired, KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail="Gmail authorization state is invalid or expired. Start the connection again.") from exc
 
 
 def complete_authorization(db: Session, code: str, signed_state: str) -> str:
-    state = _decode_state(signed_state)
-    flow = _flow(state)
+    state, code_verifier = _decode_state(signed_state)
+    flow = _flow(state, code_verifier)
     try:
         flow.fetch_token(code=code)
         credentials = flow.credentials
