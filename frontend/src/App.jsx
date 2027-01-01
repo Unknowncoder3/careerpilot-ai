@@ -8,7 +8,6 @@ import {
   analyzeResume, fetchCandidateProfile, fetchCandidateSkills, fetchHealth,
   updateCandidateProfile, uploadResume, fetchJobs, createJob,
   fetchGmailStatus, fetchGmailEmails, syncGmail, disconnectGmail, gmailConnectUrl,
-  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity,
   fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity
 } from "./api";
 
