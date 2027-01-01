@@ -16,7 +16,7 @@ CareerPilot starts as a single-user modular monolith. The first milestone provid
 - [x] React + Vite dashboard shell
 - [x] Docker Compose for API, frontend, PostgreSQL, and Redis
 - [x] Backend tests and GitHub Actions CI
-- [ ] Gmail OAuth and read-only synchronization
+- [x] Gmail read-only OAuth connection and credential encryption\n- [x] Recent Gmail sync, job-email classification and suggested actions\n- [x] Email Intelligence dashboard
 - [x] Manual job ingestion and normalization
 - [x] Explainable weighted job matching and recommendation bands
 - [x] Duplicate job detection and match persistence
@@ -35,7 +35,7 @@ careerpilot-ai/
 └── .github/          CI workflow
 ```
 
-See [Architecture](docs/architecture.md), [Data flow](docs/data-flow.md), [Job Intelligence](docs/job-intelligence.md), and [Local setup](docs/local-setup.md).
+See [Architecture](docs/architecture.md), [Data flow](docs/data-flow.md), [Job Intelligence](docs/job-intelligence.md), [Gmail Intelligence](docs/gmail-intelligence.md), and [Local setup](docs/local-setup.md).
 
 ## Quick start (Docker)
 
