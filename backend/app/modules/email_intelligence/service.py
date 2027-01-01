@@ -3,6 +3,8 @@ import json
 from datetime import datetime, timezone
 from uuid import UUID
 from email.header import decode_header, make_header
+from html import unescape
+from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -182,18 +184,60 @@ def _decode_header(value: str | None) -> str:
         return value
 
 
+class _EmailHTMLParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.links = []
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "head"}:
+            self.skip_depth += 1
+        if tag == "a":
+            href = dict(attrs).get("href", "")
+            if href.startswith(("http://", "https://")):
+                self.links.append(href)
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "head"} and self.skip_depth:
+            self.skip_depth -= 1
+        if tag in {"p", "div", "li", "tr", "br", "h1", "h2", "h3"}:
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self.skip_depth and data.strip():
+            self.parts.append(data.strip())
+
+
+def _decode_part(data: str) -> str:
+    try:
+        padding = "=" * (-len(data) % 4)
+        return base64.urlsafe_b64decode(data + padding).decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+
+
 def _extract_plain_text(payload: dict) -> str:
     chunks = []
     mime = payload.get("mimeType", "")
     data = (payload.get("body") or {}).get("data")
-    if data and mime == "text/plain":
-        try:
-            chunks.append(base64.urlsafe_b64decode(data + "==").decode("utf-8", errors="replace"))
-        except Exception:
-            pass
+    if data:
+        decoded = _decode_part(data)
+        if mime == "text/plain":
+            chunks.append(decoded)
+        elif mime == "text/html":
+            parser = _EmailHTMLParser()
+            try:
+                parser.feed(decoded)
+                html_text = unescape(" ".join(parser.parts))
+                links = "\\nLinks: " + " ".join(parser.links) if parser.links else ""
+                chunks.append(html_text + links)
+            except Exception:
+                pass
     for part in payload.get("parts", []) or []:
         chunks.append(_extract_plain_text(part))
-    return "\n".join(chunk for chunk in chunks if chunk)
+    return "\\n".join(chunk for chunk in chunks if chunk)
 
 
 def sync_messages(db: Session, max_results: int = 50) -> dict:
