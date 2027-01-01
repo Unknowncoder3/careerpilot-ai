@@ -5,10 +5,10 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.modules.email_intelligence.schemas import EmailListRead, GmailStatus, GmailSyncRead, OpportunityListRead, OpportunityReview
+from app.modules.email_intelligence.schemas import EmailListRead, GmailStatus, GmailSyncRead, OpportunityListRead, OpportunityReview, OpportunityUpdate
 from app.modules.email_intelligence.service import (
     authorization_url, complete_authorization, connection_status,
-    disconnect_gmail, list_emails, list_opportunities, review_opportunity, convert_opportunity_to_job, sync_messages,
+    disconnect_gmail, list_emails, list_opportunities, review_opportunity, convert_opportunity_to_job, sync_messages, update_opportunity_details,
 )
 
 logger = logging.getLogger(__name__)
@@ -98,3 +98,18 @@ def convert_opportunity(
         from fastapi import HTTPException
         raise HTTPException(status_code=422, detail="Invalid opportunity ID.")
     return convert_opportunity_to_job(db, parsed_id)
+
+
+@router.patch("/opportunities/{opportunity_id}")
+def update_opportunity(
+    opportunity_id: str,
+    payload: OpportunityUpdate,
+    db: Session = Depends(get_db),
+):
+    from uuid import UUID
+    from fastapi import HTTPException
+    try:
+        parsed_id = UUID(opportunity_id)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid opportunity ID.")
+    return update_opportunity_details(db, parsed_id, payload.model_dump())
