@@ -75,3 +75,8 @@ export async function convertEmailOpportunity(opportunityId) {
   const { data } = await api.post(`/integrations/gmail/opportunities/${opportunityId}/convert`);
   return data;
 }
+
+export async function updateEmailOpportunity(opportunityId, payload) {
+  const { data } = await api.patch(`/integrations/gmail/opportunities/${opportunityId}`, payload);
+  return data;
+}
