@@ -248,18 +248,19 @@ def _upsert_email_opportunities(db: Session, candidate_id, email: JobEmail, subj
     existing = list(db.scalars(
         select(EmailOpportunity).where(EmailOpportunity.job_email_id == email.id)
     ))
-    # Remove only machine-generated pending rows that have a job URL
-    # but no identifiable title or employer. Keep broad alerts (e.g. Jobaaj)
-    # and all reviewed/converted records untouched.
+    # Remove incomplete machine-generated rows only when this same email
+    # already has at least one fully identified opportunity. This preserves
+    # broad placement alerts that have no individual job details.
+    has_identified_job = any(item.job_title and item.company for item in existing)
+    stale_ids = {
+        item.id for item in existing
+        if has_identified_job and item.review_status == "pending"
+        and not item.created_job_id and (not item.job_title or not item.company)
+    }
     for item in existing:
-        if (item.review_status == "pending" and not item.created_job_id
-                and item.apply_url and (not item.job_title or not item.company)):
+        if item.id in stale_ids:
             db.delete(item)
-    existing = [
-        item for item in existing
-        if not (item.review_status == "pending" and not item.created_job_id
-                and item.apply_url and (not item.job_title or not item.company))
-    ]
+    existing = [item for item in existing if item.id not in stale_ids]
     reusable = next((
         item for item in existing
         if item.review_status == "pending" and not item.created_job_id
