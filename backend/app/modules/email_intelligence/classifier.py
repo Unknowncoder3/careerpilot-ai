@@ -91,7 +91,7 @@ def _internshala_slug_details(url: str) -> tuple[str | None, str | None]:
     company_match = re.search(r"-job-at-([a-z0-9-]+?)(?:\d{6,}|$)", slug)
     role = role_match.group(1).replace("-", " ").title() if role_match else None
     if role:
-        role = re.sub(r"^(?:fresher|remote|work from home|wfh)\\s+", "", role, flags=re.I)
+        role = re.sub(r"^(?:fresher|remote|work from home|wfh)\s+", "", role, flags=re.I)
     company = company_match.group(1).replace("-", " ").title() if company_match else None
     return role, company
 
