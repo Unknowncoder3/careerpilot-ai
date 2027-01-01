@@ -340,19 +340,21 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
                 job_email_id=stored_email.id,
             )
             db.add(opportunity)
-        # Never overwrite details that a user has already reviewed or edited.
-        for field, value in (
-            ("job_title", details["job_title_hint"]),
-            ("company", details["company_hint"]),
-            ("location", details["location_hint"]),
-            ("salary_hint", details["salary_hint"]),
-            ("deadline_hint", details["deadline_hint"]),
-            ("apply_url", details["apply_url_hint"]),
-        ):
-            if not getattr(opportunity, field) and value:
-                setattr(opportunity, field, value)
-        if not opportunity.skills and details["skills_hint"]:
-            opportunity.skills = "|".join(details["skills_hint"])
+        # Refresh machine-extracted values while an opportunity is still
+        # pending. Once a user edits/reviews it or it becomes a job, preserve it.
+        if opportunity.review_status == "pending" and not opportunity.created_job_id:
+            for field, value in (
+                ("job_title", details["job_title_hint"]),
+                ("company", details["company_hint"]),
+                ("location", details["location_hint"]),
+                ("salary_hint", details["salary_hint"]),
+                ("deadline_hint", details["deadline_hint"]),
+                ("apply_url", details["apply_url_hint"]),
+            ):
+                if value:
+                    setattr(opportunity, field, value)
+            if details["skills_hint"]:
+                opportunity.skills = "|".join(details["skills_hint"])
 
     connection.last_synced_at = datetime.now(timezone.utc)
     db.commit()
