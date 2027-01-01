@@ -20,6 +20,7 @@ from app.modules.candidate.models import CandidateProfile
 from app.modules.email_intelligence.classifier import classify_email, extract_job_details, extract_job_hints, parse_received_date
 from app.modules.email_intelligence.models import EmailOpportunity, GmailConnection, JobEmail
 from app.modules.jobs.service import create_job
+from app.modules.applications.service import prepare_application
 
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 FRONTEND_URL = "http://localhost:5173"
@@ -409,7 +410,8 @@ def convert_opportunity_to_job(db: Session, opportunity_id: UUID) -> dict:
     opportunity.created_job_id = job.id
     opportunity.review_status = "approved"
     db.commit()
-    return {"created": created, "job_id": job.id, "message": "Opportunity added to Job Discovery."}
+    application = prepare_application(db, job.id)
+    return {"created": created, "job_id": job.id, "application_id": application["id"], "message": "Opportunity added to Job Discovery and an application draft is waiting for your approval."}
 
 
 def update_opportunity_details(db: Session, opportunity_id: UUID, payload: dict) -> dict:
