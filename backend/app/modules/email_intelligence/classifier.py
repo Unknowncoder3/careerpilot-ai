@@ -171,7 +171,7 @@ def parse_received_date(value: str | None):
 
 def extract_job_opportunities(subject: str, body: str) -> list[dict]:
     """Extract one reviewable opportunity for each distinct job-detail URL."""
-    raw_links = re.findall(r"https?://[^\\s<>\\]\\\"']+", body[:30000], re.I)
+    raw_links = re.findall(r"https?://[^\s<>\]\"']+", body[:30000], re.I)
     results = []
     seen = set()
     for raw_link in raw_links:
