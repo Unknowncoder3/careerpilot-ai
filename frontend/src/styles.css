@@ -81,3 +81,23 @@
 .email-hints{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.email-hints span{font-size:9px;color:#456b98;background:#f0f5fc;border-radius:6px;padding:5px 7px}
 .email-privacy-note{font-size:10px;line-height:1.5;color:#929dad;margin:13px 2px}
 @media(max-width:700px){.email-list-header{align-items:flex-start;flex-direction:column}.email-category-select{max-width:none;width:100%}.email-card-top{flex-direction:column}.email-card-bottom strong{margin-left:0}.gmail-connected{flex-wrap:wrap}.gmail-connected .ms-auto{margin-left:0!important}}
+
+.email-opportunities-panel{padding:21px}
+.email-opportunity-list{display:flex;flex-direction:column;gap:11px}
+.email-opportunity-card{border:1px solid #e7edf4;border-radius:11px;padding:15px;background:#fff}
+.email-opportunity-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.email-opportunity-header>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.email-opportunity-header h4{margin:0;color:#20334a;font-size:13px;font-weight:750}
+.email-opportunity-header strong{color:#53677f;font-size:11px}
+.email-opportunity-header span:not(.opportunity-status){color:#8b98a9;font-size:10px}
+.opportunity-status{font-size:9px;text-transform:uppercase;letter-spacing:.5px;font-weight:750;padding:5px 9px;border-radius:20px;white-space:nowrap;background:#eef3f8;color:#65758a}
+.status-pending{background:#fff4dc;color:#96680c}.status-approved{background:#e6f7ef;color:#16815e}.status-dismissed{background:#f0f1f4;color:#727d8d}
+.opportunity-facts{display:flex;gap:9px 17px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid #f0f2f5}
+.opportunity-facts span{display:flex;flex-direction:column;gap:3px;color:#556b82;font-size:10px;max-width:100%}
+.opportunity-facts b{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:#9aa5b2}
+.email-opportunity-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #f0f2f5;color:#929dad;font-size:9px}
+.email-opportunity-footer>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.email-opportunity-footer a{color:#326cae;text-decoration:none;font-weight:650}
+.email-opportunity-footer .btn{font-size:10px}
+.email-interview{background:#f0eaff;color:#7651ae}.email-assessment{background:#fff4df;color:#95670d}.email-offer{background:#e3f7ed;color:#147f5a}.email-rejection{background:#fff0ef;color:#b45c52}
+@media(max-width:700px){.email-opportunity-header,.email-opportunity-footer{align-items:flex-start;flex-direction:column}.email-opportunity-footer>div{width:100%}}
