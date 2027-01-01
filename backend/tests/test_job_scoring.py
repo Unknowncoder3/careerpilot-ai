@@ -45,3 +45,24 @@ def test_missing_skills_are_explained_and_low_match_not_apply():
     assert result["missing_skills"] == ["Java", "Spring"]
     assert result["recommendation"] == "low_match"
     assert "Location does not clearly match" in result["explanation"]
+
+
+def test_undisclosed_salary_is_neutral_not_assumed_to_meet_preference():
+    candidate = SimpleNamespace(
+        preferred_roles="Data Analyst",
+        preferred_locations="India",
+        experience_level="fresher",
+        minimum_monthly_salary=30000,
+    )
+    job = SimpleNamespace(
+        title="Data Analyst",
+        location="India",
+        description="Python SQL",
+        required_skills="Python|SQL",
+        experience_level="fresher",
+        salary_max=None,
+        salary_period="yearly",
+    )
+    result = score_job(candidate, ["Python", "SQL"], job)
+    assert result["salary_score"] == 5
+    assert "cannot be verified" in result["explanation"]
