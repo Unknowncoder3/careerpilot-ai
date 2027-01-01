@@ -42,11 +42,12 @@ class JobEmail(Base):
 class EmailOpportunity(Base):
     """Structured, reviewable job lead extracted from an email; raw email bodies are never retained."""
     __tablename__ = "email_opportunities"
-    __table_args__ = (UniqueConstraint("job_email_id", name="uq_email_opportunity_job_email"),)
+    __table_args__ = (UniqueConstraint("job_email_id", "source_key", name="uq_email_opportunity_source_key"),)
 
     id: Mapped[object] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     candidate_id: Mapped[object] = mapped_column(UUID(as_uuid=True), ForeignKey("candidate_profiles.id", ondelete="CASCADE"), nullable=False, index=True)
     job_email_id: Mapped[object] = mapped_column(UUID(as_uuid=True), ForeignKey("job_emails.id", ondelete="CASCADE"), nullable=False)
+    source_key: Mapped[str] = mapped_column(String(64), nullable=False, default="legacy")
     job_title: Mapped[str | None] = mapped_column(String(240), nullable=True)
     company: Mapped[str | None] = mapped_column(String(200), nullable=True)
     location: Mapped[str | None] = mapped_column(String(240), nullable=True)
