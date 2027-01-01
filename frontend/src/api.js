@@ -62,3 +62,16 @@ export async function disconnectGmail() {
   return data;
 }
 export const gmailConnectUrl = `${api.defaults.baseURL}/integrations/gmail/connect`;
+
+export async function fetchEmailOpportunities(params = {}) {
+  const { data } = await api.get("/integrations/gmail/opportunities", { params });
+  return data;
+}
+export async function reviewEmailOpportunity(opportunityId, status) {
+  const { data } = await api.patch(`/integrations/gmail/opportunities/${opportunityId}/review`, { status });
+  return data;
+}
+export async function convertEmailOpportunity(opportunityId) {
+  const { data } = await api.post(`/integrations/gmail/opportunities/${opportunityId}/convert`);
+  return data;
+}
