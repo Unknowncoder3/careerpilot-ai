@@ -44,3 +44,21 @@ export async function fetchJob(jobId) {
   const { data } = await api.get(`/jobs/${jobId}`);
   return data;
 }
+
+export async function fetchGmailStatus() {
+  const { data } = await api.get("/integrations/gmail/status");
+  return data;
+}
+export async function syncGmail() {
+  const { data } = await api.post("/integrations/gmail/sync");
+  return data;
+}
+export async function fetchGmailEmails(params = {}) {
+  const { data } = await api.get("/integrations/gmail/emails", { params });
+  return data;
+}
+export async function disconnectGmail() {
+  const { data } = await api.delete("/integrations/gmail/disconnect");
+  return data;
+}
+export const gmailConnectUrl = `${api.defaults.baseURL}/integrations/gmail/connect`;
