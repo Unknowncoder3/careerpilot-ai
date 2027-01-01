@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     upload_dir: str = "uploads"
     max_upload_size_mb: int = 10
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/v1/integrations/gmail/callback"
 
     model_config = SettingsConfigDict(
         env_file=".env",
