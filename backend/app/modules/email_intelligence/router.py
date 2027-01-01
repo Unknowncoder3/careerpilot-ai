@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -9,6 +11,7 @@ from app.modules.email_intelligence.service import (
     disconnect_gmail, list_emails, sync_messages,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/integrations/gmail", tags=["Gmail Intelligence"])
 
 
@@ -32,6 +35,8 @@ def callback(code: str | None = None, state: str | None = None, error: str | Non
         complete_authorization(db, code, state)
         return RedirectResponse("http://localhost:5173/?gmail=connected")
     except Exception:
+        # Never log OAuth codes or tokens; record only the exception traceback.
+        logger.exception("Gmail OAuth callback failed")
         return RedirectResponse("http://localhost:5173/?gmail=failed")
 
 
