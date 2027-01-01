@@ -1,4 +1,5 @@
 import re
+from urllib.parse import unquote, urlparse, parse_qs
 from datetime import date
 from email.utils import parsedate_to_datetime
 
@@ -57,30 +58,73 @@ def _first_match(text: str, patterns: tuple[str, ...]) -> str | None:
     return None
 
 
+def _unwrap_tracking_url(raw_url: str) -> str:
+    url = raw_url.rstrip(".,);")
+    # Internshala wraps destination URLs in paths such as /CL0/https:%2F%2F...
+    decoded = unquote(url)
+    match = re.search(r"https?://[^/]+/CL0/(https?://[^/]+)", decoded, re.I)
+    if match:
+        return match.group(1)
+    parsed = urlparse(url)
+    for key in ("url", "u", "redirect", "target", "dest"):
+        value = parse_qs(parsed.query).get(key, [])
+        if value and value[0].startswith(("http://", "https://")):
+            return unquote(value[0])
+    embedded = re.search(r"(https?://[^\s&]+)", decoded)
+    if embedded and parsed.hostname and any(host in parsed.hostname.lower() for host in ("internshala.com", "em.jobaaj.com")):
+        return embedded.group(1).rstrip(".,);")
+    return url
+
+
+def _internshala_slug_details(url: str) -> tuple[str | None, str | None]:
+    path = unquote(urlparse(url).path).lower()
+    match = re.search(r"/job/detail/([^/?]+)", path)
+    if not match:
+        return None, None
+    slug = match.group(1)
+    # Typical slug: fresher-remote-rl-engineer-job-at-vedronai...
+    role_match = re.search(r"-([a-z0-9-]+?)-job-at-", slug)
+    company_match = re.search(r"-job-at-([a-z0-9-]+?)(?:\d{6,}|$)", slug)
+    role = role_match.group(1).replace("-", " ").title() if role_match else None
+    company = company_match.group(1).replace("-", " ").title() if company_match else None
+    return role, company
+
+
 def extract_job_details(subject: str, body: str) -> dict:
-    text = re.sub(r"\s+", " ", f"{subject}. {body[:16000]}").strip()
+    text = re.sub(r"\\s+", " ", f"{subject}. {body[:16000]}").strip()
     role = _first_match(text, (
-        r"(?:role|position|job title|opening)\s*[:\-]\s*([^|.;]{3,120})",
-        r"(?:hiring for|opening for|looking for)\s+([^|.;]{3,120})",
-        r"(?:opportunity for)\s+([^|.;]{3,120})",
-        r"(?:new job alert|job alert)\s*[:\-]\s*([^|.;]{3,120})",
-        r"^([^|.;]{3,100}?\b(?:analyst|scientist|engineer|developer|intern|consultant|associate|manager)\b[^|.;]{0,40})\s*[.\-]",
+        r"(?:role|position|job title|opening)\\s*[:\\-]\\s*([^|.;]{3,120})",
+        r"(?:hiring for|opening for|looking for)\\s+([^|.;]{3,120})",
+        r"(?:opportunity for)\\s+([^|.;]{3,120})",
+        r"(?:new job alert|job alert)\\s*[:\\-]\\s*([^|.;]{3,120})",
+        r"^([^|.;]{3,100}?\\b(?:analyst|scientist|engineer|developer|intern|consultant|associate|manager)\\b[^|.;]{0,40})\\s*[.\\-]",
     ))
+    if role and re.search(r"\\b(vacancies|openings|domains|opportunities|positions)\\b", role, re.I):
+        role = None
+
     company = _first_match(text, (
-        r"(?:company|employer|organisation|organization)\s*[:\-]\s*([^|.;]{2,120})",
-        r"(?:at|with)\s+([A-Z][A-Za-z0-9& .-]{1,70})(?:\s+(?:is hiring|is looking|for the role))",
+        r"(?:company|employer|organisation|organization)\\s*[:\\-]\\s*([^|.;]{2,120})",
+        r"(?:at|with)\\s+([A-Z][A-Za-z0-9& .-]{1,70})(?:\\s+(?:is hiring|is looking|for the role))",
     ))
     location = _first_match(text, (
-        r"(?:location|work location|job location|based in)\s*[:\-]\s*([^|.;]{2,100})",
+        r"(?:location|work location|job location|based in)\\s*[:\\-]\\s*([^|.;]{2,100})",
     ))
     salary = _first_match(text, (
-        r"(?:salary|CTC|compensation|pay range)\s*[:\-]?\s*((?:INR|Rs\.?|₹)?\s?[\d,.]+\s*(?:LPA|Lakh|Lakhs|per annum|PA|per month|monthly)?)",
+        r"(?:salary|CTC|compensation|pay range)\\s*[:\\-]?\\s*((?:INR|Rs\\.?|₹)?\\s?[\\d,.]+\\s*(?:LPA|Lakh|Lakhs|per annum|PA|per month|monthly)?)",
     ))
     deadline = _first_match(text, (
-        r"(?:apply before|application deadline|last date to apply|deadline)\s*[:\-]?\s*([A-Za-z0-9, /-]{6,35})",
+        r"(?:apply before|application deadline|last date to apply|deadline)\\s*[:\\-]?\\s*([A-Za-z0-9, /-]{6,35})",
     ))
-    links = re.findall(r"https?://[^\s<>\]\"']+", body[:16000], re.I)
-    apply_url = next((link.rstrip(".,);") for link in links if any(term in link.lower() for term in ("apply", "career", "job", "opening", "vacan"))), None)
+    raw_links = re.findall(r"https?://[^\\s<>\\]\\\"']+", body[:16000], re.I)
+    links = [_unwrap_tracking_url(link) for link in raw_links]
+    apply_url = next((link for link in links if re.search(r"/job/detail/|/jobs?/|/careers?/|/apply", link, re.I)), None)
+
+    url_role, url_company = _internshala_slug_details(apply_url or "")
+    if not role and url_role:
+        role = url_role
+    if not company and url_company:
+        company = url_company
+
     skill_catalog = (
         "Python", "SQL", "Excel", "Power BI", "Tableau", "Machine Learning", "Deep Learning",
         "TensorFlow", "PyTorch", "NLP", "Statistics", "Pandas", "NumPy", "AWS", "Azure",
@@ -88,7 +132,7 @@ def extract_job_details(subject: str, body: str) -> dict:
         "Generative AI", "LLM", "RAG",
     )
     lower = text.lower()
-    skills = [skill for skill in skill_catalog if skill.lower() in lower]
+    skills = [skill for skill in skill_catalog if re.search(r"(?<![a-z0-9])" + re.escape(skill.lower()) + r"(?![a-z0-9])", lower)]
     return {
         "job_title_hint": role,
         "company_hint": company,
