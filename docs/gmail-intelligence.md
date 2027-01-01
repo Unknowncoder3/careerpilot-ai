@@ -1,51 +1,58 @@
 # Gmail Intelligence
 
-## Scope
+## Read-only integration
 
-CareerPilot's Gmail integration is read-only. It requests only the Google OAuth scope:
+CareerPilot requests only the Gmail OAuth scope `https://www.googleapis.com/auth/gmail.readonly`. It does not send, modify, archive, label, or delete messages.
 
-`https://www.googleapis.com/auth/gmail.readonly`
+The initial sync reads up to 50 messages from the last 30 days. Message bodies are processed in memory and are not persisted. Stored data includes sender, subject, date, Gmail IDs, Gmail snippet, classification results and structured job-opportunity fields.
 
-It does not send, modify, archive, label, or delete messages. The first sync reads up to 50 messages from the last 30 days. Message bodies are processed in memory for classification but are not persisted; message metadata, Gmail snippet, classification and suggested action are stored locally.
+## Email classification
 
-## Google Cloud setup
+The current deterministic keyword classifier recognises:
 
-1. Open Google Cloud Console and create/select a project.
-2. Enable the **Gmail API**.
-3. Configure the OAuth consent screen. While the app is in testing, add your Gmail address as a test user.
-4. Create an OAuth client ID with application type **Web application**.
-5. Add this exact authorised redirect URI:
+| Category | Suggested next action |
+|---|---|
+| Job alert | Review jobs |
+| Recruiter message | Review recruiter |
+| Application update | Check application |
+| Interview | Prepare for interview |
+| Assessment | Complete assessment |
+| Offer | Review offer |
+| Rejection | Review outcome |
+| Promotion | Ignore or archive |
+| Other | Review manually |
 
-   `http://localhost:8000/api/v1/integrations/gmail/callback`
+Confidence is a heuristic indicator from keyword evidence, not a calibrated probability or an AI model prediction. Users should inspect original messages before acting.
 
-6. Copy the client ID and client secret into your local `.env` file:
+## Job opportunity extraction
 
-   ```env
-   GOOGLE_CLIENT_ID=your-client-id
-   GOOGLE_CLIENT_SECRET=your-client-secret
-   GOOGLE_REDIRECT_URI=http://localhost:8000/api/v1/integrations/gmail/callback
-   ```
+For job-alert messages, the extractor looks for:
+- Job title / role
+- Company
+- Location
+- Salary text
+- Application deadline text
+- Application URL
+- Skills from a small editable baseline vocabulary
 
-7. Set a persistent application secret. Generate one with `openssl rand -hex 32` and put it in `SECRET_KEY`. Do not change it after connecting Gmail, because it is used to encrypt the stored OAuth credentials.
-8. Never commit `.env` or share the client secret or OAuth token.
+An extracted opportunity is stored separately from the email record. It starts with `pending` review status. Incomplete title/company extraction is shown as uncertain and cannot be converted into a Job Discovery record until reviewed and corrected by the user through the existing manual job-entry flow.
 
-Google may require additional consent-screen verification before an app can be used by people outside its configured test users.
+When sufficient title and company data exist, the user can add the opportunity to Job Discovery. This creates or reuses a job posting and runs the existing candidate match engine. This action is always user-triggered.
 
-## User flow
+## Data flow
 
 ```mermaid
 flowchart TD
-    A[User selects Connect Gmail] --> B[Google OAuth consent]
-    B --> C[Read-only permission granted]
-    C --> D[OAuth callback validates state]
-    D --> E[Encrypt and store OAuth credentials]
-    E --> F[User selects Sync Gmail]
-    F --> G[Fetch recent message metadata and content]
-    G --> H[Classify job alert, recruiter, application or other]
-    H --> I[Extract lightweight job hints]
-    I --> J[Persist snippet and analysis]
-    J --> K[Email Intelligence dashboard]
-    K --> L[User reviews and decides next action]
+    A[Gmail read-only sync] --> B[Parse headers and body in memory]
+    B --> C[Keyword email classifier]
+    C --> D[Career email record]
+    B --> E[Job detail extractor]
+    E --> F[Structured email opportunity]
+    F --> G[Pending user review]
+    G --> H{User action}
+    H -->|Dismiss| I[Mark dismissed]
+    H -->|Add to Job Discovery| J[Create or reuse job posting]
+    J --> K[Candidate matching engine]
 ```
 
 ## API
@@ -55,12 +62,23 @@ flowchart TD
 - `GET /api/v1/integrations/gmail/callback`
 - `POST /api/v1/integrations/gmail/sync`
 - `GET /api/v1/integrations/gmail/emails`
+- `GET /api/v1/integrations/gmail/opportunities`
+- `PATCH /api/v1/integrations/gmail/opportunities/{id}/review`
+- `POST /api/v1/integrations/gmail/opportunities/{id}/convert`
 - `DELETE /api/v1/integrations/gmail/disconnect`
 
-## Current limitations
+## Google Cloud setup
 
-- Classification is a transparent keyword baseline, not an LLM judgement.
-- The initial sync reads at most 50 messages from the last 30 days.
-- Job title/company hints are extracted only from simple explicit labels.
-- Email alerts are not automatically converted into job postings yet; user review is required.
-- OAuth is intended for the local single-user development MVP. Before multi-user deployment add authentication, per-user authorisation, CSRF/session hardening, rate limits, audit logs and a managed encryption key.
+1. Enable Gmail API in Google Cloud Console.
+2. Configure the OAuth consent screen and add your account as a test user while in Testing mode.
+3. Create a Web application OAuth client.
+4. Set the authorised redirect URI to `http://localhost:8000/api/v1/integrations/gmail/callback`.
+5. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and a persistent strong `SECRET_KEY` in the root `.env`.
+6. Never commit the `.env` file or share the client secret or OAuth tokens.
+
+## Limitations and production checklist
+
+- The classifier and extractor are deterministic baselines, not an LLM.
+- Extraction is heuristic and must be reviewed against the source email.
+- The current sync reads at most 50 messages per run from the last 30 days; pagination and incremental history sync are future improvements.
+- Before multi-user deployment, add authentication, per-user data isolation, managed key storage, OAuth CSRF/session controls, audit logs, retention settings, migrations and rate limits.
