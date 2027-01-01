@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class GmailStatus(BaseModel):
@@ -36,3 +36,29 @@ class GmailSyncRead(BaseModel):
     new_messages: int
     updated_messages: int
     categories: dict[str, int]
+
+
+class EmailOpportunityRead(BaseModel):
+    id: UUID
+    job_email_id: UUID
+    job_title: str | None
+    company: str | None
+    location: str | None
+    salary_hint: str | None
+    deadline_hint: str | None
+    apply_url: str | None
+    skills: list[str]
+    review_status: str
+    created_job_id: UUID | None
+    email_subject: str
+    email_sender: str
+    received_at: datetime | None
+
+
+class OpportunityReview(BaseModel):
+    status: str = Field(pattern="^(pending|approved|dismissed)$")
+
+
+class OpportunityListRead(BaseModel):
+    total: int
+    items: list[EmailOpportunityRead]
