@@ -80,3 +80,12 @@ export async function updateEmailOpportunity(opportunityId, payload) {
   const { data } = await api.patch(`/integrations/gmail/opportunities/${opportunityId}`, payload);
   return data;
 }
+
+export async function fetchApplications(params = {}) {
+  const { data } = await api.get("/applications", { params });
+  return data;
+}
+export async function decideApplication(applicationId, decision, note = "") {
+  const { data } = await api.patch(`/applications/${applicationId}/decision`, { decision, note });
+  return data;
+}
