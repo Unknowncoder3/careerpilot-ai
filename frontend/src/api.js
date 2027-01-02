@@ -57,6 +57,10 @@ export async function fetchGmailEmails(params = {}) {
   const { data } = await api.get("/integrations/gmail/emails", { params });
   return data;
 }
+export async function fetchGmailEmailContent(emailId) {
+  const { data } = await api.get(`/integrations/gmail/emails/${emailId}/content`);
+  return data;
+}
 export async function disconnectGmail() {
   const { data } = await api.delete("/integrations/gmail/disconnect");
   return data;
