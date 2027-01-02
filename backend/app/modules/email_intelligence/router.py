@@ -58,7 +58,7 @@ def email_content(email_id: str, db: Session = Depends(get_db)):
 
 @router.get("/emails", response_model=EmailListRead)
 def emails(
-    category: str | None = Query(default=None, pattern="^(job_alert|application_update|recruiter_message|interview|assessment|offer|rejection|promotion|other)$"),
+    category: str | None = Query(default=None, pattern="^(job_alert|bulk_hiring_drive|application_update|recruiter_message|interview|assessment|offer|rejection|promotion|other)$"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
