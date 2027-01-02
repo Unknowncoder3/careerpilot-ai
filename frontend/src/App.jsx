@@ -8,7 +8,7 @@ import {
   analyzeResume, fetchCandidateProfile, fetchCandidateSkills, fetchHealth,
   updateCandidateProfile, uploadResume, fetchJobs, createJob,
   fetchGmailStatus, fetchGmailEmails, syncGmail, disconnectGmail, gmailConnectUrl,
-  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity, updateEmailOpportunity,
+  fetchEmailOpportunities, reviewEmailOpportunity, convertEmailOpportunity, updateEmailOpportunity, fetchGmailEmailContent,
   fetchApplications, decideApplication
 } from "./api";
 
@@ -200,6 +200,8 @@ function EmailIntelligence() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [opportunityBusy, setOpportunityBusy] = useState("");
+  const [campaignDetails, setCampaignDetails] = useState({});
+  const [campaignBusy, setCampaignBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editingOpportunity, setEditingOpportunity] = useState("");
@@ -245,6 +247,20 @@ function EmailIntelligence() {
   }
   useEffect(() => { load(); }, [category]);
 
+  async function toggleCampaign(email) {
+    if (campaignDetails[email.id]) {
+      setCampaignDetails(current => ({ ...current, [email.id]: null }));
+      return;
+    }
+    setCampaignBusy(email.id); setError("");
+    try {
+      const result = await fetchGmailEmailContent(email.id);
+      setCampaignDetails(current => ({ ...current, [email.id]: result.bulk_drive || { type: "bulk_hiring_drive", company_details: "Not disclosed in the email", domains: [], locations: [], compensation: [], requires_hr_verification: true } }));
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not load placement-drive details.");
+    } finally { setCampaignBusy(""); }
+  }
+
   async function sync() {
     setSyncing(true); setError(""); setNotice("");
     try {
@@ -289,7 +305,7 @@ function EmailIntelligence() {
   }
 
   const categoryLabel = {
-    job_alert: "Job alert", application_update: "Application update",
+    job_alert: "Job alert", bulk_hiring_drive: "Bulk hiring drive", application_update: "Application update",
     recruiter_message: "Recruiter message", interview: "Interview",
     assessment: "Assessment", offer: "Offer", rejection: "Rejection",
     promotion: "Promotion", other: "Other"
@@ -308,7 +324,7 @@ function EmailIntelligence() {
     </section>
     <section className="panel email-list-panel mt-3">
       <div className="email-list-header"><div><span className="eyebrow">INBOX ANALYSIS</span><h3>Detected career emails</h3></div><select className="form-select email-category-select" value={category} onChange={e => setCategory(e.target.value)}>
-        <option value="">All categories</option><option value="job_alert">Job alerts</option><option value="recruiter_message">Recruiter messages</option><option value="application_update">Application updates</option><option value="interview">Interviews</option><option value="assessment">Assessments</option><option value="offer">Offers</option><option value="rejection">Rejections</option><option value="promotion">Promotions</option><option value="other">Other</option>
+        <option value="">All categories</option><option value="job_alert">Job alerts</option><option value="bulk_hiring_drive">Bulk hiring drives</option><option value="recruiter_message">Recruiter messages</option><option value="application_update">Application updates</option><option value="interview">Interviews</option><option value="assessment">Assessments</option><option value="offer">Offers</option><option value="rejection">Rejections</option><option value="promotion">Promotions</option><option value="other">Other</option>
       </select></div>
       {!status?.connected ? <div className="empty-jobs"><Mail size={30}/><strong>Connect Gmail to begin</strong><span>Your imported messages will appear here after the first sync.</span></div> :
         loading ? <p className="muted">Loading emails…</p> : emails.length === 0 ? <div className="empty-jobs"><Mail size={30}/><strong>No matching emails found</strong><span>Run Sync Gmail or change the category filter.</span></div> :
@@ -317,6 +333,21 @@ function EmailIntelligence() {
           <p>{email.snippet}</p>
           <div className="email-card-bottom"><span>{email.received_at ? new Date(email.received_at).toLocaleString() : "Date unavailable"}</span><span>Classification confidence: {email.confidence}%</span><strong>{email.suggested_action.replaceAll("_", " ")}</strong></div>
           {(email.job_title_hint || email.company_hint) && <div className="email-hints">{email.job_title_hint && <span>Role hint: {email.job_title_hint}</span>}{email.company_hint && <span>Company hint: {email.company_hint}</span>}</div>}
+          {email.category === "bulk_hiring_drive" && <div className="mt-3">
+            <button className="btn btn-sm btn-outline-primary" disabled={campaignBusy === email.id} onClick={() => toggleCampaign(email)}>{campaignBusy === email.id ? "Loading details…" : campaignDetails[email.id] ? "Hide drive details" : "View placement-drive details"}</button>
+            {campaignDetails[email.id] && <div className="opportunity-facts mt-3">
+              <span><b>Campaign</b>{campaignDetails[email.id].campaign_name || email.subject}</span>
+              <span><b>Organiser</b>{campaignDetails[email.id].organiser || "Not identified"}</span>
+              <span><b>Vacancies</b>{campaignDetails[email.id].vacancy_summary || "Bulk hiring; exact role count not specified"}</span>
+              <span><b>Hiring domains</b>{(campaignDetails[email.id].domains || []).join(", ") || "Not listed"}</span>
+              <span><b>Compensation</b>{(campaignDetails[email.id].compensation || []).join(" · ") || "Not disclosed"}</span>
+              <span><b>Locations</b>{(campaignDetails[email.id].locations || []).join(", ") || "Not listed"}</span>
+              <span><b>Joining</b>{campaignDetails[email.id].joining_timeline || "Not specified"}</span>
+              <span><b>Company details</b>{campaignDetails[email.id].company_details || "Not disclosed in the email"}</span>
+              <span><b>Next step</b>HR screening and company verification required before treating this as an individual vacancy.</span>
+              {campaignDetails[email.id].community_url && <span><b>Community link</b><a href={campaignDetails[email.id].community_url} target="_blank" rel="noreferrer">Open original link ↗</a></span>}
+            </div>}
+          </div>}
         </article>)}</div>}
     </section>
     <section className="panel email-opportunities-panel mt-3">
