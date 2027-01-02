@@ -187,7 +187,7 @@ def extract_bulk_hiring_drive(subject: str, body: str) -> dict | None:
         r"(?:joining process is scheduled to begin from|joining timeline\s*:?\s*)([^\n.]+)",
     ))
     community_url = None
-    for raw in re.findall(r"https?://[^\s<>\]\\"']+", body or "", re.I):
+    for raw in re.findall(r"""https?://[^\s<>\])"']+""", body or "", re.I):
         candidate = _unwrap_tracking_url(raw)
         host = urlparse(candidate).netloc.lower()
         if host and not any(skip in host for skip in ("awstrack.me", "instagram.com", "linkedin.com", "t.me", "rocket2.digitalprominds.com")):
