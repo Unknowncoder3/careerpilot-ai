@@ -353,6 +353,20 @@ def sync_messages(db: Session, max_results: int = 50) -> dict:
 
         if classification["category"] == "job_alert":
             _upsert_email_opportunities(db, candidate.id, record, subject, body or snippet)
+        elif classification["category"] == "bulk_hiring_drive":
+            # A campaign-level placement drive is not an individual vacancy.
+            # Remove only stale, unreviewed empty placeholders from earlier parsing.
+            stale_campaign_rows = db.scalars(
+                select(EmailOpportunity).where(
+                    EmailOpportunity.job_email_id == record.id,
+                    EmailOpportunity.review_status == "pending",
+                    EmailOpportunity.created_job_id.is_(None),
+                    EmailOpportunity.job_title.is_(None),
+                    EmailOpportunity.company.is_(None),
+                )
+            )
+            for stale_row in stale_campaign_rows:
+                db.delete(stale_row)
         categories[record.category] = categories.get(record.category, 0) + 1
 
     # Backfill opportunity rows for previously synced job-alert emails.
