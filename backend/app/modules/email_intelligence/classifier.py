@@ -159,48 +159,48 @@ def extract_job_details(subject: str, body: str) -> dict:
 
 def extract_bulk_hiring_drive(subject: str, body: str) -> dict | None:
     """Extract campaign-level details without inventing individual vacancies."""
-    text = re.sub(r"\\r", "", body or "")
+    text = re.sub(r"\r", "", body or "")
     lower = text.lower()
     if not any(term in lower for term in BULK_DRIVE_TERMS):
         return None
 
     def section_items(heading: str, next_headings: tuple[str, ...]) -> list[str]:
         match = re.search(
-            rf"(?is){re.escape(heading)}\\s*:?\\s*(.*?)(?=\\n\\s*(?:"
+            rf"(?is){re.escape(heading)}\s*:?\s*(.*?)(?=\n\s*(?:"
             + "|".join(re.escape(item) for item in next_headings)
-            + r")\\s*:|\\Z)",
+            + r")\s*:|\Z)",
             text,
         )
         if not match:
             return []
-        return [re.sub(r"^[-•*]\\s*", "", line).strip()
+        return [re.sub(r"^[-•*]\s*", "", line).strip()
                 for line in match.group(1).splitlines()
-                if re.sub(r"^[-•*]\\s*", "", line).strip()]
+                if re.sub(r"^[-•*]\s*", "", line).strip()]
 
     domains = section_items("Hiring Domains", ("Compensation", "Hiring Locations", "Joining Timeline", "Who Can Apply", "Next Steps"))
     locations = section_items("Hiring Locations", ("Joining Timeline", "Who Can Apply", "Next Steps"))
     salary = _first_match(text, (
-        r"Freshers\\s*:\\s*([^\\n]+)",
-        r"Compensation\\s*:?\\s*([^\\n]+)",
+        r"Freshers\s*:\s*([^\n]+)",
+        r"Compensation\s*:?\s*([^\n]+)",
     ))
     joining = _first_match(text, (
-        r"(?:joining process is scheduled to begin from|joining timeline\\s*:?\\s*)([^\\n.]+)",
+        r"(?:joining process is scheduled to begin from|joining timeline\s*:?\s*)([^\n.]+)",
     ))
     community_url = None
-    for raw in re.findall(r"https?://[^\\s<>\\]\\\"']+", body or "", re.I):
+    for raw in re.findall(r"https?://[^\s<>\]\\"']+", body or "", re.I):
         candidate = _unwrap_tracking_url(raw)
         host = urlparse(candidate).netloc.lower()
         if host and not any(skip in host for skip in ("awstrack.me", "instagram.com", "linkedin.com", "t.me", "rocket2.digitalprominds.com")):
             community_url = candidate
             break
-    vacancy_count = _first_match(text, (r"facilitating hiring for\\s+([^\\n,]+)",))
+    vacancy_count = _first_match(text, (r"facilitating hiring for\s+([^\n,]+)",))
     return {
         "type": "bulk_hiring_drive",
         "campaign_name": "FastTrack Placement Drive 2027" if "fasttrack placement" in lower else (subject or "Bulk hiring drive"),
         "organiser": "JOBAAJ Consultancy" if "jobaaj consultancy" in lower else None,
         "vacancy_summary": vacancy_count,
         "domains": domains,
-        "compensation": re.findall(r"(?im)^\\s*[-•]?\\s*((?:Freshers|\\d+\\s+to\\s+\\d+\\s+years? experience|\\d+\\s+or\\s+more\\s+years? experience)\\s*:\\s*[^\\n]+)", text),
+        "compensation": re.findall(r"(?im)^\s*[-•]?\s*((?:Freshers|\d+\s+to\s+\d+\s+years? experience|\d+\s+or\s+more\s+years? experience)\s*:\s*[^\n]+)", text),
         "locations": locations,
         "joining_timeline": joining,
         "company_details": "Not disclosed in the email",
