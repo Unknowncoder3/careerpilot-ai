@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.modules.candidate.models import CandidateProfile
-from app.modules.email_intelligence.classifier import classify_email, extract_job_details, extract_job_hints, extract_job_opportunities, parse_received_date
+from app.modules.email_intelligence.classifier import classify_email, extract_job_details, extract_job_hints, extract_job_opportunities, extract_bulk_hiring_drive, parse_received_date
 from app.modules.email_intelligence.models import EmailOpportunity, GmailConnection, JobEmail
 from app.modules.jobs.service import create_job
 from app.modules.applications.service import prepare_application
@@ -412,6 +412,7 @@ def get_email_content(db: Session, email_id: UUID) -> dict:
         "subject": record.subject,
         "received_at": record.received_at,
         "body_text": body[:50000],
+        "bulk_drive": extract_bulk_hiring_drive(record.subject, body),
     }
 
 
